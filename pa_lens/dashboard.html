@@ -350,13 +350,33 @@ function streamDescription(stream, streams) {
 function period(stream) {
  return stream?.timeframe === 'D' ? '日线' : stream?.timeframe ? stream.timeframe + ' 分钟' : '';
 }
+function instant(value) {
+ // The journal stores Python ISO timestamps to six digits. Date.parse alone loses the last three.
+ const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|([+-])(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?)$/.exec(value);
+ if (!parts) return null;
+ const [, local, fraction = '', sign, hours = '0', minutes = '0', seconds = '0', offsetFraction = ''] = parts;
+ const ms = Date.parse(local + 'Z');
+ if (!Number.isFinite(ms)) return null;
+ const offsetSeconds = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+ const offset = BigInt(offsetSeconds) * 1000000n + BigInt(offsetFraction.padEnd(6, '0'));
+ return BigInt(ms) * 1000n + BigInt(fraction.padEnd(6, '0')) - (sign === '-' ? -offset : offset);
+}
+function through(value, cutoff) {
+ const time = instant(value);
+ return time !== null && (cutoff === null || time <= cutoff);
+}
 function nyTime(value) {
- const stamp = Date.parse(value);
- if (!Number.isFinite(stamp)) return {date:'—', clock:'—'};
+ const time = instant(value);
+ if (time === null) return {date:'—', clock:'—', second:'—', fractional:false};
+ const fraction = (time % 1000000n + 1000000n) % 1000000n;
+ const stamp = Number((time - fraction) / 1000n);
  const {year, month, day, hour, minute, second} = Object.fromEntries(
   nyFormat.formatToParts(stamp).map(({type, value}) => [type, value])
  );
- return {date:year + '-' + month + '-' + day, clock:hour + ':' + minute, second};
+ return {
+  date:year + '-' + month + '-' + day, clock:hour + ':' + minute,
+  second:second + (fraction ? '.' + fraction.toString().padStart(6, '0') : ''), fractional:!!fraction
+ };
 }
 function barTime(value, timeframe) {
  const time = nyTime(value);
@@ -431,7 +451,8 @@ function priceScale(bars, height) {
  const intervals = Math.max(1, Math.floor(height / 52));
  const roughStep = Math.max(Number.MIN_VALUE, (max - min) / intervals);
  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
- const step = ([1, 2, 2.5, 5, 10].find(size => size * magnitude >= roughStep) ?? 10) * magnitude;
+ const factor = [1, 2, 2.5, 5, 10].find(size => size * magnitude >= roughStep) ?? 10;
+ const step = factor * magnitude;
  const ticks = [];
  const start = Math.ceil(min / step);
  for (let i = 0; i <= intervals; i++) {
@@ -439,8 +460,15 @@ function priceScale(bars, height) {
   if (value >= min && value <= max && ticks.at(-1) !== value) ticks.push(value);
  }
  if (!ticks.length) ticks.push(low, ...(high === low ? [] : [high]));
- const digits = Math.max(2, Math.ceil(-Math.log10(step)) + (step / magnitude === 2.5 ? 1 : 0));
- return {min, max, ticks, format:value => displayNumber(value, Math.min(12, digits))};
+ const stepDecimals = Math.ceil(-Math.log10(step)) + (factor === 2.5 ? 1 : 0);
+ const digits = Math.max(2, stepDecimals);
+ const format = value => {
+  if (!Number.isFinite(stepDecimals)) return String(value);
+  if (digits <= 12 && value < 1e21) return value.toFixed(digits);
+  const exponentDigits = Math.min(16, Math.max(2, Math.floor(Math.log10(value)) + stepDecimals));
+  return value.toExponential(exponentDigits);
+ };
+ return {min, max, ticks, format};
 }
 function renderChart(bars, stream, visibleEvents = []) {
  chartData = {bars, stream, visibleEvents};
@@ -492,16 +520,17 @@ function renderChart(bars, stream, visibleEvents = []) {
  }
 
  // Each marker uses the observation timestamp. Anchor timestamps are evidence only.
- const eventMap = new Map(), markers = [];
+ const eventMap = new Map(), markers = [], focusedAt = instant(focusEvent?.observed_at);
  for (const event of visibleEvents) {
-  const stamp = Date.parse(event.observed_at);
+  const stamp = instant(event.observed_at);
+  if (stamp === null) continue;
   if (!eventMap.has(stamp)) eventMap.set(stamp, []);
   const events = eventMap.get(stamp);
   if (!events.some(item => item.id === event.id)) events.push(event);
  }
  bars.forEach((bar, i) => {
   const position = x(i), side = Number(bar.close) >= Number(bar.open) ? 'candle-up' : 'candle-down';
-  const stamp = Date.parse(bar.time), events = eventMap.get(stamp) || [];
+  const stamp = instant(bar.time), events = eventMap.get(stamp) || [];
   chart.append(svgNode('line', {class:'candle-wick ' + side, x1:position, x2:position, y1:y(bar.high), y2:y(bar.low)}));
   chart.append(svgNode('rect', {
    class:'candle-body ' + side, x:position - candleWidth / 2, y:Math.min(y(bar.open), y(bar.close)),
@@ -524,7 +553,7 @@ function renderChart(bars, stream, visibleEvents = []) {
    markers.push(mark);
    if (markerFocus === bar.time) focusTarget = mark;
   }
-  if (focusEvent && stamp === Date.parse(focusEvent.observed_at)) axis(position, top, position, bottom, 'focus-line');
+  if (focusedAt !== null && stamp === focusedAt) axis(position, top, position, bottom, 'focus-line');
  });
  chart.append(...markers);
  focusTarget?.focus({preventScroll:true});
@@ -621,7 +650,8 @@ function renderHero(stream, bars) {
  $('hero-close-label').textContent = focusEvent ? '定位收盘' : '最近收盘';
  $('hero-close').textContent = displayNumber(bar?.close);
  $('hero-close').setAttribute('title', bar ? String(bar.close) : '');
- $('hero-time').textContent = !time ? '' : time.date + (time.dateOnly ? ' · 交易日' : ' ' + time.clock + ' ET');
+ const clock = time?.fractional ? time.clock + ':' + time.second : time?.clock;
+ $('hero-time').textContent = !time ? '' : time.date + (time.dateOnly ? ' · 交易日' : ' ' + clock + ' ET');
  $('hero-time').setAttribute('datetime', bar?.time || '');
  $('chart-period').textContent = [timeframe, '纽约时间'].filter(Boolean).join(' · ');
 
@@ -657,6 +687,9 @@ function eventTitle(parent, event) {
  title.setAttribute('title', [event.family, ...metadata].join(' / '));
  parent.append(title);
 }
+function eventControl(control, key) {
+ control.setAttribute('data-event-control', key);
+}
 function eventEntry(event, grouped, openDetails) {
  const entry = node('section', undefined, 'event-entry');
  if (grouped) eventTitle(entry, event);
@@ -669,6 +702,7 @@ function eventEntry(event, grouped, openDetails) {
  const detail = showDetails(entry, '证据、锚点与来源', evidence);
  const expansionKey = JSON.stringify([event.id, 'evidence']);
  detail.setAttribute('data-detail-key', expansionKey);
+ eventControl(detail.children[0], expansionKey);
  detail.open = openDetails.has(expansionKey);
  if (event.uncertainty) detail.append(node('p', event.uncertainty));
  for (const [index, ref] of (event.knowledge_references || []).entries()) {
@@ -678,7 +712,8 @@ function eventEntry(event, grouped, openDetails) {
   reference.open = openDetails.has(referenceKey);
   reference.append(node('summary', ref.title || ref.id), node('p', ref.summary),
    node('p', '反例 / 边界：' + (ref.counterexample || '未提供')));
-  for (const url of ref.source_urls || []) {
+  eventControl(reference.children[0], referenceKey);
+  for (const [urlIndex, url] of (ref.source_urls || []).entries()) {
    try {
     const parsed = new URL(url);
     if (!['https:', 'http:'].includes(parsed.protocol)) continue;
@@ -686,6 +721,7 @@ function eventEntry(event, grouped, openDetails) {
     link.setAttribute('href', parsed.href);
     link.setAttribute('target', '_blank');
     link.setAttribute('rel', 'noopener noreferrer');
+    eventControl(link, JSON.stringify([event.id, index, urlIndex, parsed.href]));
     reference.append(link, node('br'));
    } catch {}
   }
@@ -693,6 +729,7 @@ function eventEntry(event, grouped, openDetails) {
    const provenance = showDetails(reference, '来源阅读范围与限制', ref.sources);
    const provenanceKey = JSON.stringify([event.id, index, 'provenance']);
    provenance.setAttribute('data-detail-key', provenanceKey);
+   eventControl(provenance.children[0], provenanceKey);
    provenance.open = openDetails.has(provenanceKey);
   }
   detail.append(reference);
@@ -701,6 +738,7 @@ function eventEntry(event, grouped, openDetails) {
 }
 function renderEventRows(rows, grouped) {
  const body = $('events');
+ const focusedControl = document.activeElement?.getAttribute('data-event-control');
  const opened = body.querySelectorAll?.('details[data-detail-key][open]') || [];
  const openDetails = new Set(Array.from(opened, detail => detail.getAttribute('data-detail-key')));
  body.replaceChildren();
@@ -708,14 +746,16 @@ function renderEventRows(rows, grouped) {
  $('events-empty').hidden = !!rows.length;
  $('events-empty').textContent = '当前窗口无符合条件的事件';
  let active;
+ const focusedAt = instant(focusEvent?.observed_at);
  for (const group of [...rows].reverse()) {
   const first = group.events[0], time = nyTime(group.observed_at);
-  const focused = focusEvent && Date.parse(focusEvent.observed_at) === Date.parse(group.observed_at);
+  const focused = focusedAt !== null && focusedAt === instant(group.observed_at);
   const row = node('tr', undefined, focused ? 'focus-row' : undefined);
   const timeCell = node('td'), button = node('button', undefined, 'event-time');
   button.append(node('span', time.date), node('small', time.clock + ':' + time.second + ' ET'));
   button.setAttribute('title', group.observed_at + ' · 定位历史');
   button.setAttribute('aria-label', '定位可知时刻 ' + time.date + ' ' + time.clock + ':' + time.second + '（纽约）');
+  eventControl(button, JSON.stringify([first.id, 'time']));
   const selected = focusEvent?.id === first.id;
   button.setAttribute('aria-pressed', String(selected));
   if (selected) active = button;
@@ -736,6 +776,11 @@ function renderEventRows(rows, grouped) {
   row.append(timeCell, summary, entries);
   body.append(row);
  }
+ if (focusedControl) {
+  const replacement = Array.from(body.querySelectorAll('[data-event-control]'))
+   .find(control => control.getAttribute('data-event-control') === focusedControl);
+  replacement?.focus({preventScroll:true});
+ }
  return active;
 }
 function render() {
@@ -744,9 +789,9 @@ function render() {
  const events = stream?.events || [], display = stream?.display;
  const available = [...events, ...(display?.groups || []).flatMap(group => group.events || [])];
  if (focusEvent && !available.some(event => event.id === focusEvent.id)) focusEvent = null;
- const cutoff = focusEvent ? Date.parse(focusEvent.observed_at) : Infinity;
- const bars = (stream?.bars || []).filter(bar => Date.parse(bar.time) <= cutoff);
- const visible = available.filter(event => Date.parse(event.observed_at) <= cutoff);
+ const cutoff = instant(focusEvent?.observed_at);
+ const bars = (stream?.bars || []).filter(bar => through(bar.time, cutoff));
+ const visible = available.filter(event => through(event.observed_at, cutoff));
  renderHero(stream, bars);
  $('notice').textContent = snapshot.notice || '研究模式；尚未验证实时报价。';
  $('display-stats').textContent = display ? label({
@@ -779,7 +824,7 @@ function render() {
  const family = $('family-filter').value, status = $('status-filter').value;
  const basic = new Set(['doji','trend_bar','gap_open','body_gap','micro_gap','micro_channel']);
  const keep = event => (raw || !['ema_gap','ema_first_return'].includes(event.family)) &&
-  Date.parse(event.observed_at) <= cutoff && (!family || event.family === family) && (!status || event.status === status);
+  through(event.observed_at, cutoff) && (!family || event.family === family) && (!status || event.status === status);
  $('basic-control').hidden = !!display || raw;
  const rows = grouped ? display.groups.map(group => ({...group, events:(group.events || []).filter(keep)}))
   .filter(group => group.events.length) : events.filter(event => keep(event) &&
@@ -815,18 +860,24 @@ async function refresh() {
    option.setAttribute('title', stream.source || '');
    select.append(option);
   });
-  if (!snapshot.streams.length) select.append(node('option', '暂无行情流'));
   select.disabled = !snapshot.streams.length;
-  const selected = snapshot.streams.findIndex(stream => streamKey(stream) === oldKey);
-  select.value = String(selected < 0 ? 0 : selected);
+  if (snapshot.streams.length) {
+   const selected = snapshot.streams.findIndex(stream => streamKey(stream) === oldKey);
+   select.value = String(Math.max(0, selected));
+  } else {
+   const option = node('option', '暂无行情流');
+   option.value = '';
+   select.append(option);
+   select.value = '';
+  }
   render();
  } catch (error) {
   if (request !== requestNumber) return;
   nativeStale = true;
   if (snapshot) {
    const stream = snapshot.streams[Number($('streams').value) || 0];
-   const cutoff = focusEvent ? Date.parse(focusEvent.observed_at) : Infinity;
-   renderHero(stream, (stream?.bars || []).filter(bar => Date.parse(bar.time) <= cutoff));
+   const cutoff = instant(focusEvent?.observed_at);
+   renderHero(stream, (stream?.bars || []).filter(bar => through(bar.time, cutoff)));
   } else {
    renderHero(null, []);
   }

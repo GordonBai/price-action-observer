@@ -36,11 +36,11 @@ const {chromium}=require('playwright');
  const events=[{id:'a',observed_at:bars[1].time,family:'inside_bar',status:'observed',direction:'neutral',explanation:'安全文字 <script>window.pwned=true</script>',anchors:{first_time:bars[0].time,level:10},knowledge_version:'abc',uncertainty:'不确定性',knowledge_references:[{title:'内包',summary:'知识',counterexample:'反例',source_urls:['https://example.com/source','javascript:alert(1)']}]},{id:'b',observed_at:bars[2].time,family:'double_bottom',status:'candidate',direction:'long',explanation:'双底候选'}];
  const stream={symbol:'T',timeframe:'1',source:'fixture',bar_count:3,last_bar_close:bars[2].time,age_seconds:100,freshness:'RECENT',readiness:'DATA_REVIEW_REQUIRED',data_quality:{quarantined_count:1},bars,events,state:{knowledge_version:'abc'},native_interpretation:{atr14:{status:'UNAVAILABLE',reason:'原生有效值已过期'}}};
  const empty={...stream,symbol:'U',events:[],bars:[]};
- let calls=0, fail=false;
+ let calls=0, fail=false, streams=[stream,empty];
  await page.route('**/snapshot',route=>{
   calls++;
   if(route.request().headers().authorization!=='Bearer not-a-real-secret'||fail) return route.fulfill({status:401});
-  return route.fulfill({json:{streams:[stream,empty],notice:'测试快照'}});
+  return route.fulfill({json:{streams,notice:'测试快照'}});
  });
  await page.goto(process.argv[2]);
  const denied = await page.request.get(new URL('/snapshot', process.argv[2]).href);
@@ -64,6 +64,18 @@ const {chromium}=require('playwright');
  await page.locator('#connect').click();
  await page.waitForFunction(() => !document.querySelector('#events tr[data-before-refresh]'));
  if(await page.locator('#events details[open] details[open] a:visible').count()!==1)throw Error('refresh closed the expanded evidence');
+ await page.setViewportSize({width:390,height:400});
+ for(const selector of ['#events button','#events details > summary','#events details details > summary','#events a']) {
+  const control=page.locator(selector).first();
+  await control.focus();
+  await page.evaluate(()=>scrollTo(0,0));
+  if(!(await control.evaluate(el=>el.getBoundingClientRect().top>=innerHeight)))throw Error('scroll fixture must place the focused control off-screen');
+  const scroll=await page.evaluate(()=>scrollY);
+  await page.evaluate(()=>refresh());
+  if(!(await control.evaluate(el=>el===document.activeElement)))throw Error('poll lost focus on '+selector);
+  if(await page.evaluate(()=>scrollY)!==scroll)throw Error('poll scrolled the active control '+selector);
+ }
+ await page.setViewportSize({width:390,height:844});
  await page.locator('#events button').first().click();
  if(await page.locator('.candle-body').count()!==2)throw Error('event focus leaked future bars');
  if(await page.locator('#hero-close').innerText()!=='12.00')throw Error('event focus leaked latest close');
@@ -88,6 +100,10 @@ const {chromium}=require('playwright');
  if(await page.locator('#hero-close').innerText()!=='—')throw Error('empty stream retained close');
  await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#hero-symbol').textContent==='U');
  if(await page.inputValue('#streams')!=='1')throw Error('refresh lost stream identity');
+ streams=[];
+ await page.evaluate(()=>refresh());
+ if(!(await page.locator('#streams').isDisabled()))throw Error('empty stream selector is enabled');
+ if(await page.locator('#streams option:checked').textContent({timeout:1000})!=='暂无行情流')throw Error('empty stream placeholder is not selected');
  console.log(JSON.stringify({ok:true,calls}));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
@@ -205,6 +221,36 @@ for(const token of ['MACD','0.80','0.50','0.30']){
 }
 assert(!nativeText().includes('undefined'),'native fields should display without undefined');
 assert.equal(vm.runInContext("displayNumber('-0.00001234')",ctx),'-0.0000123','tiny values must not display as zero');
+// Python accepts consecutive bars within one millisecond. Event offsets may differ from the bar's offset.
+const early='2026-11-17T14:31:00.000001Z', late='2026-11-17T14:31:00.000002Z';
+const microBars=[{...bars[0],time:early},{...bars[1],time:late}];
+const microEvents=[
+ {...events[0],observed_at:'2026-11-17T09:31:00.000001-05:00',explanation:'early evidence'},
+ {...events[1],observed_at:late,explanation:'late evidence'}
+];
+ctx.microFixture={streams:[{...ctx.fixture.streams[0],bars:microBars,events:microEvents,display:null}]};
+elements.streams.value='0';
+vm.runInContext('snapshot=microFixture;render()',ctx);
+const microMarkers=all(elements.chart,x=>x.attrs.class==='pa-event-marker');
+assert.equal(microMarkers.length,2,'both event timestamps must align to their individual bars');
+microMarkers[0].listeners.focus();
+assert(elements['chart-tooltip'].textContent.includes('early evidence'),'equivalent offset should match its bar');
+assert(!elements['chart-tooltip'].textContent.includes('late evidence'),'later event evidence collided with early marker');
+microMarkers[1].listeners.focus();
+assert(!elements['chart-tooltip'].textContent.includes('early evidence'),'early event evidence collided with later marker');
+all(elements.events,x=>x.tagName==='button').at(-1).listeners.click();
+assert.equal(countCandles(),1,'historical cutoff leaked a bar one microsecond in the future');
+assert.equal(elements['hero-close'].textContent,'11.00','historical cutoff leaked the latest headline close');
+assert.equal(elements['hero-time'].attrs.datetime,early,'historical quote used the later bar time');
+assert.equal(elements.events.children.length,1,'historical cutoff leaked an event one microsecond in the future');
+assert.equal(all(elements.events,x=>x.attrs.class==='focus-row').length,1,'historical rows collided within a millisecond');
+assert.equal(all(elements.chart,x=>x.attrs.class==='focus-line').length,1,'historical chart focus collided within a millisecond');
+assert.equal(all(elements.chart,x=>x.attrs.class==='time-tick')[0].attrs['data-time'],early,'time axis used the later bar');
+elements['clear-focus'].listeners.click();
+vm.runInContext("renderChart([{time:'2026-11-17T14:31:00Z',open:1e9,high:1e9+.13,low:1e9-.15,close:1e9+.10}], {symbol:'T',timeframe:'1'})",ctx);
+const prices=all(elements.chart,x=>x.attrs.class==='price-tick').map(x=>x.textContent);
+assert(prices.length>2,'large-price axis missing grid lines');
+assert.equal(new Set(prices).size,prices.length,'large prices collapsed into duplicate tick labels');
 (async()=>{
  let resolves=[];ctx.fetch=()=>new Promise(r=>resolves.push(r));
  const first=vm.runInContext('refresh()',ctx),second=vm.runInContext('refresh()',ctx);
