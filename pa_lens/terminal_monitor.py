@@ -223,15 +223,18 @@ class TerminalMonitor:
             lines.append(f"  Latest journaled {bar_label} {_ny(close)} "
                          f"| O={last['open']} H={last['high']} L={last['low']} C={last['close']} V={last['volume']}")
             status = f"  {freshness} | age={stream['age_seconds']:.0f}s | {stream['readiness']}"
-            market_row = len(panels["MARKET"]) + 1
+            market = panels["MARKET"]
+            market_row = len(market) + 1
+            retained = acquisition in ("NO_RECEIPT", "NO_USABLE_BARS")
             open_, high, low, latest = (_display_number(last[key]) for key in ("open", "high", "low", "close"))
             price_width = max(len(open_), len(high), len(low), len(latest))
             volume = format(Decimal(str(last["volume"])), ",f") if last["volume"] is not None else "—"
-            panels["MARKET"].extend((f"{symbol}  {market_label}",
-                                     f"{_ny(close)}  |  {freshness}",
-                                     f"Close {latest:>{price_width}}",
-                                     f"Open  {open_:>{price_width}}  High {high:>{price_width}}",
-                                     f"Low   {low:>{price_width}}  Vol  {volume:>{price_width}}"))
+            market.extend((f"{symbol}  {market_label}", f"{_ny(close)}  |  {freshness}",
+                           f"Close {latest:>{price_width}}"))
+            if retained:
+                market.append("Retained from journal")
+            market.extend((f"Open  {open_:>{price_width}}  High {high:>{price_width}}",
+                           f"Low   {low:>{price_width}}  Vol  {volume:>{price_width}}"))
             if flags:
                 status += " | " + " / ".join(dict.fromkeys(flags))
             lines.append(status)
@@ -251,11 +254,10 @@ class TerminalMonitor:
             if counts:
                 lines.append(f"  QUARANTINE: {counts} known revision/late arrival record(s); "
                              "first-received OHLC retained, PA judgments not refreshed.")
-            if ingested == 0 and isinstance(repeats, int):
-                panels["MARKET"].append("No newly accepted bar this poll")
-            if acquisition in ("NO_RECEIPT", "NO_USABLE_BARS"):
+            if retained:
                 lines.append("  Latest bar is retained from the journal, not confirmed by this poll.")
-                panels["MARKET"].append("Retained from journal, not this poll")
+            elif ingested == 0 and isinstance(repeats, int):
+                market.append("No newly accepted bar this poll")
             if omitted:
                 lines.append("  Interp marker: omitted by provider")
                 quality_panel.append("Interp marker: omitted by provider")

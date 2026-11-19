@@ -287,6 +287,35 @@ class TerminalMonitorTests(unittest.TestCase):
         self.assertIn("Hist  -3.82  Delta +0.17", rows)
         self.assertIn("2026-11-18 23:59:55 EST", frame)
 
+    def test_daily_market_keeps_retained_close_visible_across_new_york_midnight(self):
+        from pa_lens.terminal_monitor import clock_frame, format_tui
+
+        symbol = "BRK.A"
+        observed = "2026-11-18T21:00:00Z"
+        received = "2026-11-19T04:59:55Z"
+        started = dt("2026-11-19T04:59:50Z")
+        current = dt("2026-11-19T05:00:02Z")
+        source = "robinhood:day:regular:split"
+        row = dict(stream(observed, symbol=symbol, source=source), timeframe="D")
+        row["bars"][0].update(open=629000, high=631000, low=627000, close=627955.87, volume=340362982)
+        snapshot = {"streams": [row], "acquisitions": [{"id": 7, "source": source, "received_at": received}]}
+        for status, ingested, duplicates in (("NO_USABLE_BARS", 0, 0),
+                                             ("ELIGIBLE_OBSERVATIONS", 0, 1),
+                                             ("ELIGIBLE_OBSERVATIONS", 1, 0)):
+            with self.subTest(status=status, ingested=ingested, duplicates=duplicates):
+                receipts = [((symbol,), dict(status=status, acquisition_id=7,
+                                             ingested=ingested, duplicates=duplicates))]
+                view = TerminalMonitor([symbol]).view(snapshot, receipts, now=dt(received), source=source)
+                frame = format_tui(clock_frame(view, current, "WAITING", started), width=80, height=24)
+                top = frame.split("PRICE ACTION", 1)[0]
+                market = "\n".join(line.split("│")[1].strip() for line in top.splitlines() if line.count("│") == 4)
+                self.assertIn("RECENT", market)
+                self.assertRegex(market, r"Close +627955\.87")
+                retained = status == "NO_USABLE_BARS"
+                self.assertEqual("Retained from journal" in market, retained)
+                self.assertEqual("not confirmed by this poll" in view["text"], retained)
+                self.assertEqual("No newly accepted bar this poll" in view["panels"]["MARKET"], duplicates == 1)
+
     def test_compact_tui_retains_fixed_end_phase_risks_and_stop(self):
         from pa_lens.terminal_monitor import clock_frame, format_tui
 
