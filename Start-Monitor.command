@@ -5,9 +5,8 @@ if [ -n "${PA_OBSERVER_PYTHON:-}" ]; then
     PYTHON="$PA_OBSERVER_PYTHON"
 elif [ -x .venv/bin/python ]; then
     PYTHON=.venv/bin/python
-elif [ -x ../robinhood-trading-infra/.venv/bin/python ]; then
-    PYTHON=../robinhood-trading-infra/.venv/bin/python
 else
-    PYTHON=$(command -v python3) || { printf '%s\n' 'Install Python and project requirements first; see README.'; exit 1; }
+    echo 'Project .venv is missing. Run ./setup-venv.sh in the checkout, then reopen this launcher.' >&2
+    exit 1
 fi
 exec "$PYTHON" -m pa_lens wizard

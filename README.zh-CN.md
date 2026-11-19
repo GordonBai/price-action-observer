@@ -24,18 +24,17 @@
 
 ## 快速开始
 ### 1. 准备环境
-需要 **Python 3.11+**，在仓库根目录运行。建议独立虚拟环境，避免混用系统依赖。
+在 macOS 或 Linux 上安装 **Python 3.11+** 后，从仓库根目录运行以下命令。安装脚本会创建本项目的 `.venv`，并按 `requirements.txt` 安装依赖。首次安装可用 `./setup-venv.sh python3.13` 指定解释器。
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+./setup-venv.sh
+. .venv/bin/activate
 python -m unittest discover -s tests -v
 ```
 
-主动获取行情还需要：
+测试、合成行情回放和 `swing --input` 离线扫描都可在这一个仓库中运行。实时读取 Robinhood 行情还需要以下组件。
 1. 可用的 `codex` 命令，以及**事先授权好的官方 Robinhood MCP 连接**。
-2. 已安装兼容的 [Robinhood trading infra](https://github.com/GordonBai/robinhood-trading-infra)。当前适配器要求 `src/trading_execution/transport.py` 提供 `CodexMarketTransport`；不会替你安装 infra 或完成登录。
+2. 一份兼容的 Robinhood trading infra 源码。本项目的 Python 从其中的 `src/trading_execution/transport.py` 加载 `CodexMarketTransport`。[公开的连接器仓库](https://github.com/GordonBai/robinhood-trading-infra)
 3. 在向导填写安装位置，或传 `--infra-root`。以下命令示例使用：
 
 ```bash
@@ -49,7 +48,7 @@ export RH_INFRA="$HOME/robinhood-trading-infra"
 python -m pa_lens wizard
 ```
 
-macOS 可双击 [`Start-Monitor.command`](Start-Monitor.command)，用已有的 Python 环境启动向导。选择 `monitor` 持续监控（默认 NVDA、5m、常规时段、30 秒、10 轮），或选择 `swing` 单次扫描日线。两种模式都预览命令并等待确认。输入 `q`、EOF 或 Ctrl-C 可取消设置。向导需要交互式 TTY。[终端与向导说明](docs/TERMINAL_MONITOR.md)
+macOS 可双击 [`Start-Monitor.command`](Start-Monitor.command)，用本项目的虚拟环境启动向导。选择 `monitor` 持续监控（默认 NVDA、5m、常规时段、30 秒、10 轮），或选择 `swing` 单次扫描日线。两种模式都预览命令并等待确认。输入 `q`、EOF 或 Ctrl-C 可取消设置。向导需要交互式 TTY。[终端与向导说明](docs/TERMINAL_MONITOR.md)
 
 ### 3. 或直接运行有限轮数
 ```bash

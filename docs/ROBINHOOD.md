@@ -1,7 +1,9 @@
 # Robinhood market data
 
 The observer uses the official Robinhood MCP tools through the authenticated Codex
-app-server transport in a **separately installed** `robinhood-trading-infra` checkout.
+app-server transport in a separate `robinhood-trading-infra` source checkout.
+Run `./setup-venv.sh` in the observer repository to prepare the observer’s Python.
+The same interpreter runs offline tools and imports the live transport when requested.
 Supply that checkout's root (`--infra-root` for CLI use or `open_robinhood(infra_root=...)`
 in Python), or make its `src` importable in the running Python process. The public
 observer does not contain that checkout, credentials, or captured live responses.

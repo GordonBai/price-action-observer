@@ -1,4 +1,7 @@
 import io
+import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +10,33 @@ class TTY(io.StringIO):
     def isatty(self):return True
 
 class WizardTests(unittest.TestCase):
+    def test_launcher_uses_checkout_environment_or_explicit_override(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp) / 'observer checkout'
+            checkout.mkdir()
+            launcher = checkout / 'Start-Monitor.command'
+            shutil.copy(Path(__file__).resolve().parents[1] / launcher.name, launcher)
+            sibling = Path(tmp) / 'robinhood-trading-infra/.venv/bin/python'
+            sibling.parent.mkdir(parents=True)
+            sibling.write_text('#!/bin/sh\necho sibling\n')
+            sibling.chmod(0o755)
+            env = os.environ.copy()
+            env.pop('PA_OBSERVER_PYTHON', None)
+
+            def launch():
+                return subprocess.run([launcher], cwd=tmp, env=env, capture_output=True, text=True)
+
+            missing = launch()
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn('setup-venv.sh', missing.stderr)
+            local = checkout / '.venv/bin/python'
+            local.parent.mkdir(parents=True)
+            local.write_text('#!/bin/sh\necho "local $*"\n')
+            local.chmod(0o755)
+            self.assertEqual(launch().stdout.strip(), 'local -m pa_lens wizard')
+            env['PA_OBSERVER_PYTHON'] = str(sibling)
+            self.assertEqual(launch().stdout.strip(), 'sibling')
+
     def inputs(self,infra,db,*,confirm='yes'):
         return TTY('\n'.join(['','NVDA, SOXL','5m','regular','fixed','30','2','120',str(infra),str(db),confirm])+'\n')
     def infra(self,tmp):

@@ -24,18 +24,17 @@ This is not an order executor, a complete Brooks-course implementation, or a ver
 
 ## Quick start
 ### 1. Prepare the environment
-Python **3.11+**; run from the repository root. A virtual environment avoids mixing dependencies with system Python.
+On macOS or Linux, run these commands from the repository root with **Python 3.11+** installed. The setup script creates this checkout’s `.venv` and installs its dependencies from `requirements.txt`. To select a specific interpreter on first setup, use `./setup-venv.sh python3.13`.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+./setup-venv.sh
+. .venv/bin/activate
 python -m unittest discover -s tests -v
 ```
 
-Live reads additionally require:
+The test suite, synthetic replay and `swing --input` all run in this environment with just this repository. Live Robinhood reads additionally require the following:
 1. A working `codex` executable and an **already authorized official Robinhood MCP connection**.
-2. An existing compatible [Robinhood trading infra](https://github.com/GordonBai/robinhood-trading-infra) installation. This adapter expects `src/trading_execution/transport.py` exposing `CodexMarketTransport`; it does not install infra or complete login for you.
+2. A compatible checkout of the public Robinhood trading infra repository. The observer’s Python loads `CodexMarketTransport` from that checkout’s `src/trading_execution/transport.py`. [Robinhood trading infra](https://github.com/GordonBai/robinhood-trading-infra)
 3. Its path, supplied in the wizard or through `--infra-root`. For examples below:
 
 ```bash
@@ -49,7 +48,7 @@ Offline synthetic replay needs no Robinhood authorization. [Provider contract an
 python -m pa_lens wizard
 ```
 
-On macOS, double-click [`Start-Monitor.command`](Start-Monitor.command) to launch the wizard using an existing Python environment. Choose `monitor` for ongoing polling (default: NVDA, 5m, regular session, 30 seconds, 10 rounds) or `swing` for a one-shot daily scan. Both preview the command and require confirmation. Enter `q`, EOF or Ctrl-C to cancel setup. The wizard requires a TTY. [Terminal and wizard guide](docs/TERMINAL_MONITOR.md)
+On macOS, double-click [`Start-Monitor.command`](Start-Monitor.command) to launch the wizard using this checkout’s virtual environment. Choose `monitor` for ongoing polling (default: NVDA, 5m, regular session, 30 seconds, 10 rounds) or `swing` for a one-shot daily scan. Both preview the command and require confirmation. Enter `q`, EOF or Ctrl-C to cancel setup. The wizard requires a TTY. [Terminal and wizard guide](docs/TERMINAL_MONITOR.md)
 
 ### 3. Or run a bounded command directly
 ```bash

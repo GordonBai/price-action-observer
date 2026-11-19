@@ -67,10 +67,10 @@ the first-received state and pause current announcements.
 ## Structured interactive setup
 
 Run `python -m pa_lens wizard`, or on macOS open `Start-Monitor.command` in this
-checkout. The launcher uses this checkout's `.venv`, an adjacent existing infra
-venv, or `python3`; `PA_OBSERVER_PYTHON` may select an existing interpreter. It
-never installs packages or reads credentials. Install the normal project
-requirements first and retain the already-authenticated Robinhood infra.
+checkout. Run `./setup-venv.sh` once to create the project environment. The
+launcher uses `.venv/bin/python` even when started from Finder. Set
+`PA_OBSERVER_PYTHON` to explicitly select another prepared interpreter.
+For live reads, supply the connector checkout when prompted for the infra root.
 
 Choose `monitor` or `1` for live polling. This is the default. The wizard
 asks for ticker(s), interval, session bounds, polling schedule, run length,
