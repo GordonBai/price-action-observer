@@ -281,7 +281,6 @@ class TerminalMonitor:
             stale_detail = " | ".join(filter(None, (display_eff, display_local)))
             native = stream.get("native_interpretation", {})
             native_rows = []
-            effective_at = []
             native_header = None
             if native_enabled:
                 lines.extend(_native_lines(native, daily=daily))
@@ -289,7 +288,12 @@ class TerminalMonitor:
                 native_status = native.get("status", "UNAVAILABLE")
                 native_header = len(panel)
                 panel.append(f"{symbol}  {_NATIVE_QUALITY_NOTICE if native_status == _AVAILABLE else native_status}")
+                if native_status != _AVAILABLE:
+                    panel.append(_NATIVE_QUALITY_NOTICE)
                 rows = _native_rows({"ema20": {}, "rsi14": {}, **native}, compact=True)
+                timing = "Available:" if daily else "Effective"
+                effective_at = dict.fromkeys(timestamp for _, _, timestamp, _ in rows if timestamp)
+                panel.extend(f"{timing} {_ny(timestamp)}" for timestamp in effective_at)
                 for index, (label, value, timestamp, _) in enumerate(rows):
                     if (label == "RSI14" and timestamp and index and rows[index - 1][0] == "ATR14"
                             and rows[index - 1][2] == timestamp):
@@ -304,15 +308,6 @@ class TerminalMonitor:
                             panel.append(continuation)
                     else:
                         panel.append(f"{label:<5} {value}")
-                    if timestamp:
-                        effective_at.append(timestamp)
-                for timestamp in dict.fromkeys(effective_at):
-                    if daily:
-                        panel.extend(("Available at:", _ny(timestamp)))
-                    else:
-                        panel.append(f"Effective {_ny(timestamp)}")
-                if native_status != _AVAILABLE:
-                    panel.append(_NATIVE_QUALITY_NOTICE)
                 reasons = list(dict.fromkeys(r for r in (
                     native.get("reason"), *(row[3] for row in rows)) if r))
                 panel.extend(reasons[:2])

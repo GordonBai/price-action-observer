@@ -60,7 +60,7 @@ python -m pa_lens poll-robinhood --infra-root "$RH_INFRA" \
 
 Robinhood bars with an omitted `interpolated` marker are eligible by default and retain `INTERPOLATION_OMITTED` provenance. Explicit `true` and malformed markers are rejected. Use `--strict-interpolation` to exclude omissions too. `--accept-unknown` remains a deprecated compatibility flag on fetch/poll. Use `--output text` for full details or `--output jsonl` for scripts. Each monitor process needs its own journal. Code or configuration changes can require a new journal.
 
-The TUI clock redraws each second **without fetching new data**. Human-readable clock, pull/receipt, bar and event times use full New York dates with **EST/EDT**; stored timestamps and JSONL remain UTC. A moving clock is not a fresh quote. Bootstrap history, retained old bars and newly observed events are distinguished. `--align-close --settle-seconds 10` aligns later requests to interval boundaries; the first request is immediate. These are getter polls, not an exchange push stream or an unattended-service guarantee.
+The TUI clock redraws each second **without fetching new data**. Human-readable clock, pull, receipt, bar and event times use New York dates and **EST/EDT**. In narrow terminals, the TUI can omit the date from pull and receipt times on the same New York calendar day as the clock. Stored timestamps and JSONL remain UTC. A moving clock is not a fresh quote. Bootstrap history, retained old bars and newly observed events are distinguished. `--align-close --settle-seconds 10` aligns later requests to interval boundaries; the first request is immediate. These are getter polls, not an exchange push stream or an unattended-service guarantee.
 
 ## Daily swing scan
 

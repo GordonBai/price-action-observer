@@ -32,6 +32,11 @@ def stream(close, *, events=(), symbol="SOXL", freshness="RECENT", quarantined=0
     }
 
 
+def native_panel_rows(frame):
+    top = frame.split("PRICE ACTION", 1)[0]
+    return [line.split("│")[3].strip() for line in top.splitlines() if line.count("│") == 4]
+
+
 class TerminalMonitorTests(unittest.TestCase):
     def render(self, monitor, streams, now, status="ELIGIBLE_OBSERVATIONS", *, fixed=False):
         return monitor.render({"streams": streams}, [(("SOXL",), {"status": status})],
@@ -174,8 +179,13 @@ class TerminalMonitorTests(unittest.TestCase):
     def test_daily_tui_fits_close_native_values_and_provenance_at_80_columns(self):
         from pa_lens.terminal_monitor import clock_frame, format_tui, visible_width
 
+        observed = "2026-11-18T21:00:00Z"
+        received = "2026-11-19T04:59:55Z"
+        started = dt("2026-11-19T04:59:50Z")
+        source = "robinhood:day:regular:split"
+
         def available(**fields):
-            return dict(status="AVAILABLE_SOURCE_UNKNOWN", effective_at=T11, **fields)
+            return dict(status="AVAILABLE_SOURCE_UNKNOWN", effective_at=observed, **fields)
 
         native = dict(status="AVAILABLE_SOURCE_UNKNOWN",
                       ema20=available(value="123.45678901", relation="below",
@@ -186,20 +196,24 @@ class TerminalMonitorTests(unittest.TestCase):
                                                 signal="-13.11873607189251",
                                                 histogram="-3.8241953811498384"),
                                      histogram_delta="0.000000123456"))
-        row = dict(stream(T11, native=native), timeframe="D")
+        row = dict(stream(observed, native=native, source=source), timeframe="D")
         row["bars"][0].update(close=111.23456789, volume=340362982)
         snapshot = {"streams": [row], "acquisitions": [{
-            "id": 7, "source": SRC, "received_at": "2026-11-18T15:11:06Z"}]}
+            "id": 7, "source": source, "received_at": received}]}
         receipts = [(("SOXL",), {"status": "ELIGIBLE_OBSERVATIONS", "acquisition_id": 7})]
-        view = TerminalMonitor(["SOXL"]).view(snapshot, receipts, now=dt(T11), source=SRC)
-        frame = clock_frame(view, dt("2026-11-18T15:11:07Z"), "WAITING", dt(T11))
+        view = TerminalMonitor(["SOXL"]).view(snapshot, receipts, now=dt(received), source=source)
+        frame = clock_frame(view, dt("2026-11-19T05:00:02Z"), "WAITING", started)
         for width, height in ((80, 24), (120, 36)):
             with self.subTest(width=width):
                 plain = format_tui(frame, width=width, height=height)
                 colored = format_tui(frame, width=width, height=height, color=True)
+                self.assertIn("Available: 2026-11-18 16:00:00 EST", native_panel_rows(plain))
+                for clock in ("NY NOW 2026-11-19 00:00:02 EST", "2026-11-18 23:59:50 EST",
+                              "2026-11-18 23:59:55 EST"):
+                    self.assertIn(clock, plain)
                 for expected in ("111.23", "340,362,982", "123.46", "-12.35", "-3.32 ATR",
                                  "9.68", "21.10", "-16.94", "-13.12", "-3.82",
-                                 "1.23e-7", "Warmup/source quality unknown", "Available at:",
+                                 "1.23e-7", "Warmup/source quality unknown",
                                  "WAITING", "READ-ONLY", "Ctrl-C stops", "Ready for research",
                                  "Closed bars eligible", "Trend up"):
                     self.assertIn(expected, plain)
@@ -211,6 +225,34 @@ class TerminalMonitorTests(unittest.TestCase):
                 self.assertEqual([visible_width(line) for line in plain.splitlines()],
                                  [visible_width(line) for line in colored.splitlines()])
                 self.assertTrue(all(visible_width(line) < width for line in colored.splitlines()))
+
+    def test_partial_daily_tui_shows_source_quality_before_native_values(self):
+        from pa_lens.terminal_monitor import clock_frame, format_tui
+
+        observed = "2026-11-18T21:00:00Z"
+        now = dt("2026-11-18T21:01:00Z")
+        source = "robinhood:day:regular:split"
+
+        def available(**fields):
+            return dict(status="AVAILABLE_SOURCE_UNKNOWN", effective_at=observed, **fields)
+
+        native = dict(status="PARTIAL_NATIVE_CONTEXT",
+                      ema20=available(value="12.502701", relation="below",
+                                      distance="-1.502701", atr_multiple="-0.5"),
+                      atr14=available(value="3.005402"),
+                      rsi14=dict(status="UNAVAILABLE", reason="No matching snapshot"),
+                      macd=available(values=dict(macd="-2.111", signal="-1.50", histogram="-0.611"),
+                                     histogram_delta="0.10677"))
+        daily = dict(stream(observed, native=native, source=source), timeframe="D")
+        view = TerminalMonitor(["SOXL"]).view({"streams": [daily]}, [], now=now, source=source)
+        frame = format_tui(clock_frame(view, now, "WAITING", now), width=80, height=24)
+        rows = native_panel_rows(frame)
+        native_panel = "\n".join(rows)
+        for clue in ("PARTIAL_NATIVE_CONTEXT", "Warmup/source quality unknown", "EMA20 12.50", "ATR14 3.01",
+                     "RSI14 UNAVAILABLE"):
+            self.assertIn(clue, native_panel)
+        self.assertIn("Available: 2026-11-18 16:00:00 EST", rows)
+        self.assertLess(native_panel.index("Warmup/source quality unknown"), native_panel.index("EMA20 12.50"))
 
     def test_compact_tui_retains_fixed_end_phase_risks_and_stop(self):
         from pa_lens.terminal_monitor import clock_frame, format_tui
@@ -369,9 +411,7 @@ class TerminalMonitorTests(unittest.TestCase):
         self.assertIn("Daily bar available at", rendered)
         self.assertIn("2026-11-17 19:00:00 EST", rendered)
         self.assertIn("daily bar available at 2026-11-17 19:00:00 EST", view["text"])
-        self.assertIn("Available at:", rendered)
-        self.assertEqual(view["panels"]["NATIVE INDICATORS"][3:5],
-                         ["Available at:", "2026-11-17 19:00:00 EST"])
+        self.assertIn("Available: 2026-11-17 19:00:00 EST", native_panel_rows(rendered))
         self.assertIn("available at 2026-11-17 19:00:00 EST", view["text"])
 
     def test_intraday_expanded_native_values_all_age_and_omission_is_provenance(self):
