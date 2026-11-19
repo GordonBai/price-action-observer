@@ -171,6 +171,58 @@ class TerminalMonitorTests(unittest.TestCase):
                 "os.environ", {"TERM": "dumb"}):
             self.assertEqual(terminal_output("tui", stream_), "text")
 
+    def test_daily_tui_fits_close_native_values_and_provenance_at_80_columns(self):
+        from pa_lens.terminal_monitor import clock_frame, format_tui, visible_width
+
+        def available(**fields):
+            return dict(status="AVAILABLE_SOURCE_UNKNOWN", effective_at=T11, **fields)
+
+        native = dict(status="AVAILABLE_SOURCE_UNKNOWN",
+                      ema20=available(value="123.45678901", relation="below",
+                                      distance="-12.3456789", atr_multiple="-3.32"),
+                      atr14=available(value="9.681157003847956"),
+                      rsi14=available(value="21.10307514093138"),
+                      macd=available(values=dict(macd="-16.94293145304235",
+                                                signal="-13.11873607189251",
+                                                histogram="-3.8241953811498384"),
+                                     histogram_delta="0.000000123456"))
+        row = dict(stream(T11, native=native), timeframe="D")
+        row["bars"][0].update(close=111.23456789, volume=340362982)
+        snapshot = {"streams": [row], "acquisitions": [{
+            "id": 7, "source": SRC, "received_at": "2026-11-18T15:11:06Z"}]}
+        receipts = [(("SOXL",), {"status": "ELIGIBLE_OBSERVATIONS", "acquisition_id": 7})]
+        view = TerminalMonitor(["SOXL"]).view(snapshot, receipts, now=dt(T11), source=SRC)
+        frame = clock_frame(view, dt("2026-11-18T15:11:07Z"), "WAITING", dt(T11))
+        for width, height in ((80, 24), (120, 36)):
+            with self.subTest(width=width):
+                plain = format_tui(frame, width=width, height=height)
+                colored = format_tui(frame, width=width, height=height, color=True)
+                for expected in ("111.23", "340,362,982", "123.46", "-12.35", "-3.32 ATR",
+                                 "9.68", "21.10", "-16.94", "-13.12", "-3.82",
+                                 "1.23e-7", "Warmup/source quality unknown", "Available at:",
+                                 "WAITING", "READ-ONLY", "Ctrl-C stops", "Ready for research",
+                                 "Closed bars eligible", "Trend up"):
+                    self.assertIn(expected, plain)
+                for raw in ("111.23456789", "123.45678901", "0.000000123456"):
+                    self.assertIn(raw, view["text"])
+                    self.assertNotIn(raw, plain)
+                self.assertNotIn("\x1b[", plain)
+                self.assertIn("\x1b[", colored)
+                self.assertEqual([visible_width(line) for line in plain.splitlines()],
+                                 [visible_width(line) for line in colored.splitlines()])
+                self.assertTrue(all(visible_width(line) < width for line in colored.splitlines()))
+
+    def test_compact_tui_retains_fixed_end_phase_risks_and_stop(self):
+        from pa_lens.terminal_monitor import clock_frame, format_tui
+
+        row = stream(T11, quarantined=1)
+        view = TerminalMonitor(["SOXL"]).view({"streams": [row]}, [], now=dt(T11),
+                                               source=SRC, fixed_end=True)
+        frame = clock_frame(view, dt(T11), "PULLING", dt(T11))
+        compact = format_tui(frame, width=45, height=18)
+        for label in ("FIXED END", "PULLING", "NY NOW", "QUARANTINE 1", "Ctrl-C stops", "Enlarge"):
+            self.assertIn(label, compact)
+
     def test_tui_history_and_new_both_show_engine_judgment_under_separate_labels(self):
         from pa_lens.terminal_monitor import format_tui
 
@@ -230,7 +282,7 @@ class TerminalMonitorTests(unittest.TestCase):
                       "Bars received 2026-11-18 10:10:06 EST", "Snapshot 121s old", "STALE",
                       "2026-11-18 10:10:00 EST", "EMA20  STALE", SRC):
             self.assertIn(label, text)
-        self.assertNotIn("READY_FOR_RESEARCH", text)
+        self.assertNotIn("Ready for research", text)
         self.assertNotIn("123.456", text)
         self.assertNotIn("STALE", format_tui(view, width=120, height=28))
 
@@ -240,6 +292,7 @@ class TerminalMonitorTests(unittest.TestCase):
         from itertools import count
         from queue import Queue
         from types import SimpleNamespace
+        from unittest.mock import patch
         from pa_lens.terminal_monitor import TuiClock
 
         class Output(StringIO):
@@ -252,13 +305,14 @@ class TerminalMonitorTests(unittest.TestCase):
         updates = Queue()
         calls = (dt(T10) + timedelta(seconds=second) for second in count())
         out = Output()
-        clock = TuiClock(out, source=SRC, symbols=["SOXL"], clock=lambda: next(calls),
-                         size=lambda: SimpleNamespace(columns=120, lines=28),
-                         tick_seconds=0.01, color=False)
+        with patch.dict("os.environ", NO_COLOR=""):
+            clock = TuiClock(out, source=SRC, symbols=["SOXL"], clock=lambda: next(calls),
+                             size=lambda: SimpleNamespace(columns=120, lines=28), tick_seconds=0.01)
         clock.start()
         before = updates.get(timeout=2)
         following = updates.get(timeout=2)
         self.assertIn("CONNECTING", before)
+        self.assertNotRegex(before, r"\x1b\[[\d;]*m")
         self.assertNotEqual(before, following)
         monitor = TerminalMonitor(["SOXL"])
         view = monitor.view({"streams": [stream(T10)]}, [], now=dt(T10), source=SRC)
@@ -360,6 +414,7 @@ class TerminalMonitorTests(unittest.TestCase):
             self.assertIn(value, " ".join(sunday["panels"]["NATIVE INDICATORS"]))
         monday = clock_frame(view, dt("2026-11-16T23:01:00Z"), "WAITING", dt(friday))
         self.assertIn("MACD  STALE (last pull)", monday["panels"]["NATIVE INDICATORS"])
+        self.assertNotIn("Delta", " ".join(monday["panels"]["NATIVE INDICATORS"]))
 
     def test_price_action_renders_active_setups_and_reference_coordinates(self):
         monitor = TerminalMonitor(["SOXL"])
@@ -375,10 +430,13 @@ class TerminalMonitorTests(unittest.TestCase):
                                                dict(family="three_push_wedge", status="candidate", levels={})]),
             key_levels=[dict(label="SwLo", price=9), dict(label="PDH", price=13)])
         current = monitor.view({"streams": [row]}, receipts, now=dt(T11), source=SRC)
-        for content in [current["text"], " ".join(current["panels"]["PRICE ACTION"])]:
+        panel = " ".join(current["panels"]["PRICE ACTION"])
+        for content in [current["text"], panel]:
             for field in ("NEW PA", "Neckline 12", "Trig 13", "Stop 9", "MM 15", "Confirm 12",
-                          "Levels:", "SwLo 9", "PDH 13", "0.42", "three_push_wedge / candidate"):
+                          "Levels:", "SwLo 9", "PDH 13", "0.42"):
                 self.assertIn(field, content)
+        self.assertIn("three_push_wedge / candidate", current["text"])
+        self.assertIn("three push wedge / candidate", panel)
 
     def test_daily_catchup_only_announces_latest_session_during_grace(self):
         thursday = "2026-11-12T21:00:00Z"
@@ -423,8 +481,8 @@ class TerminalMonitorTests(unittest.TestCase):
             key_levels=[dict(label="SwLo", price=9), dict(label="PDH", price=13)])
         view = monitor.view({"streams": [row]}, receipts, now=dt(T11), source=SRC)
         frame = format_tui(clock_frame(view, dt(T11), "WAITING", dt(T11)), width=80, height=24)
-        for clue in ("NEW PA · double_bottom", "Neckline 12", "Trig 13", "Stop 9", "MM 15",
-                     "Active: double_bottom", "Levels:", "SwLo 9", "PDH 13"):
+        for clue in ("NEW PA · double bottom", "Neckline 12", "Trig 13", "Stop 9", "MM 15",
+                     "Active: double bottom", "Levels:", "SwLo 9", "PDH 13"):
             self.assertIn(clue, frame)
         self.assertIn("id=earlier", view["text"])
         self.assertIn("id=latest", view["text"])

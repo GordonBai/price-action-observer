@@ -2,6 +2,7 @@
 from collections import deque
 from copy import deepcopy
 from datetime import datetime, timezone
+from decimal import Decimal
 import os
 import re
 import shutil
@@ -26,38 +27,73 @@ def _period(value):
 
 
 _AVAILABLE = "AVAILABLE_SOURCE_UNKNOWN"
+_NATIVE_QUALITY_NOTICE = "Warmup/source quality unknown"
 _NATIVE_LABELS = (("ema20", "EMA20"), ("vwap", "VWAP"), ("atr14", "ATR14"),
                   ("rsi14", "RSI14"), ("pivot_points", "Pivot"), ("macd", "MACD"))
 _LEVEL_LABELS = (("neckline", "Neckline"), ("trigger", "Trig"), ("stop", "Stop"),
                  ("target", "MM"), ("confirmation_level", "Confirm"))
+_QUALITY_LABELS = {"ELIGIBLE_OBSERVATIONS": "Closed bars eligible",
+                   "READY_FOR_RESEARCH": "Ready for research", "WARMUP": "Warming up"}
 
 
-def _native_value(key, row):
+def _display_number(value, *, signed=False, fixed=True):
+    """Limit display precision while preserving small nonzero magnitudes."""
+    number = Decimal(str(value)) or Decimal(0)
+    sign = "+" if signed else ""
+    magnitude = number.adjusted()
+    if not -4 <= magnitude < 7:
+        return format(number, f"{sign}.2e")
+    places = 2 - magnitude if magnitude < -2 else 2
+    value = format(number, f"{sign}.{places}f")
+    return value if fixed else value.rstrip("0").rstrip(".")
+
+
+def _quality_age(symbol, freshness, seconds):
+    seconds = round(seconds)
+    hours, minutes = divmod(abs(seconds) // 60, 60)
+    remainder = f"{abs(seconds) % 60}s"
+    elapsed = f"{hours}h {minutes:02d}m {remainder}" if hours else f"{minutes}m {remainder}" if minutes else remainder
+    return f"{symbol}  {freshness} · age {'-' if seconds < 0 else ''}{elapsed}"
+
+
+def _native_value(key, row, *, compact):
     values = row.get("values", {})
+    number = _display_number if compact else str
     if key == "pivot_points":
-        return f"P {values['pivot']} / R1 {values['r1']} / S1 {values['s1']}"
+        return f"P {number(values['pivot'])} / R1 {number(values['r1'])} / S1 {number(values['s1'])}"
     if key == "macd":
         delta = row.get("histogram_delta")
+        if compact:
+            main = f"{number(values['macd'])}  Sig {number(values['signal'])}"
+            hist = f"Hist  {number(values['histogram'])}"
+            if delta is not None:
+                hist += f"  Delta {_display_number(delta, signed=True)}"
+            return f"{main}\n{hist}"
         value = f"{values['macd']} / Sig {values['signal']} / Hist {values['histogram']}"
         return value if delta is None else f"{value} / Delta {delta}"
-    value = str(row["value"])
-    if row.get("relation"):
-        value += f" | close {row['relation']}"
+    value = number(row["value"])
+    relation = row.get("relation")
+    if relation:
+        rel = {"above": "↑", "below": "↓", "equal": "="}.get(relation, relation)
+        value += f" {rel}" if compact and key == "ema20" else f" | close {relation}"
     if key == "ema20" and row.get("distance") is not None:
-        value += f" {float(row['distance']):+.8g}"
+        distance = row["distance"]
+        value += f" {_display_number(distance, signed=True) if compact else format(float(distance), '+.8g')}"
         if row.get("atr_multiple") is not None:
-            value += f" ({float(row['atr_multiple']):+.2f} ATR)"
+            multiple = row["atr_multiple"]
+            value += (f" ({_display_number(multiple, signed=True)} ATR)" if compact
+                      else f" ({float(multiple):+.2f} ATR)")
     return value
 
 
-def _native_rows(context):
+def _native_rows(context, *, compact=False):
     rows = []
     for key, label in _NATIVE_LABELS:
         if key not in context:
             continue
         entry = context[key]
         if entry.get("status") == _AVAILABLE:
-            rows.append((label, _native_value(key, entry), entry["effective_at"], None))
+            rows.append((label, _native_value(key, entry, compact=compact), entry["effective_at"], None))
         else:
             rows.append((label, entry.get("status", "UNAVAILABLE"), None, entry.get("reason")))
     return rows
@@ -79,8 +115,11 @@ def _native_lines(context, *, daily=False):
     return lines
 
 
-def _level_text(levels):
-    return " · ".join(f"{label} {levels[key]:.8g}" for key, label in _LEVEL_LABELS if key in levels)
+def _level_text(levels, *, compact=False):
+    return " · ".join(
+        f"{label} {_display_number(levels[key], fixed=False) if compact else format(levels[key], '.8g')}"
+        for key, label in _LEVEL_LABELS if key in levels
+    )
 
 
 def _bar_freshness(close, now, limit, daily):
@@ -184,28 +223,33 @@ class TerminalMonitor:
                          f"| O={last['open']} H={last['high']} L={last['low']} C={last['close']} V={last['volume']}")
             status = f"  {freshness} | age={stream['age_seconds']:.0f}s | {stream['readiness']}"
             market_row = len(panels["MARKET"]) + 1
+            open_, high, low, latest = (_display_number(last[key]) for key in ("open", "high", "low", "close"))
+            price_width = max(len(open_), len(high), len(low), len(latest))
+            volume = format(Decimal(str(last["volume"])), ",f") if last["volume"] is not None else "—"
             panels["MARKET"].extend((f"{symbol}  {market_label}",
                                      f"{_ny(close)}  |  {freshness}",
-                                     f"O {last['open']}   H {last['high']}",
-                                     f"L {last['low']}   C {last['close']}   V {last['volume']}"))
+                                     f"Close {latest:>{price_width}}",
+                                     f"Open  {open_:>{price_width}}  High {high:>{price_width}}",
+                                     f"Low   {low:>{price_width}}  Vol  {volume:>{price_width}}"))
             if flags:
                 status += " | " + " / ".join(dict.fromkeys(flags))
             lines.append(status)
             quality_row = len(panels["DATA QUALITY"])
-            panels["DATA QUALITY"].extend((f"{symbol}  {freshness} | age {stream['age_seconds']:.0f}s",
-                                           *dict.fromkeys(flags or [acquisition])))
+            quality_panel = panels["DATA QUALITY"]
+            quality_panel.append(_quality_age(symbol, freshness, stream["age_seconds"]))
+            if counts:
+                quality_panel.append(f"QUARANTINE: {counts} revision/late rows")
+            quality_panel.extend(_QUALITY_LABELS.get(flag, flag) for flag in dict.fromkeys(flags or [acquisition]))
             if flags and acquisition not in flags:
-                panels["DATA QUALITY"].append(f"Acquisition: {acquisition}")
+                quality_panel.append(f"Acquisition: {_QUALITY_LABELS.get(acquisition, acquisition)}")
             readiness_row = None
             if stream["readiness"] not in (*flags, freshness, acquisition):
                 if stream["readiness"] in ("READY_FOR_RESEARCH", "WARMUP"):
-                    readiness_row = len(panels["DATA QUALITY"])
-                panels["DATA QUALITY"].append(stream["readiness"])
+                    readiness_row = len(quality_panel)
+                quality_panel.append(_QUALITY_LABELS.get(stream["readiness"], stream["readiness"]))
             if counts:
                 lines.append(f"  QUARANTINE: {counts} known revision/late arrival record(s); "
                              "first-received OHLC retained, PA judgments not refreshed.")
-                panels["DATA QUALITY"].insert(len(panels["DATA QUALITY"]) - 1,
-                                              f"QUARANTINE: {counts} revision/late rows")
             if ingested == 0 and isinstance(repeats, int):
                 panels["MARKET"].append("No newly accepted bar this poll")
             if acquisition in ("NO_RECEIPT", "NO_USABLE_BARS"):
@@ -213,7 +257,7 @@ class TerminalMonitor:
                 panels["MARKET"].append("Retained from journal, not this poll")
             if omitted:
                 lines.append("  Interp marker: omitted by provider")
-                panels["DATA QUALITY"].append("Interp marker: omitted by provider")
+                quality_panel.append("Interp marker: omitted by provider")
             summary = stream.get("summary", {})
             regime = summary.get("regime", {})
             context = regime.get("context", stream["state"].get("context", "unavailable"))
@@ -226,41 +270,52 @@ class TerminalMonitor:
             use_native_atr = native_enabled and native_atr and atr is not None
             reference = f"Native ATR14 {atr:.8g}" if use_native_atr else local
             context_detail = " | ".join(filter(None, (efficiency_text, reference)))
-            stale_detail = " | ".join(filter(None, (efficiency_text, local)))
             detail = f" | {context_detail}" if context_detail else ""
             lines.append(f"  PA context: {context}{detail} (first-received bars; research only)")
             pa = panels["PRICE ACTION"]
-            pa.append(f"{symbol}  {context}")
+            pa.append(f"{symbol}  {context.replace('_', ' ').capitalize()}")
+            display_eff = f"20B eff {_display_number(efficiency)}" if efficiency is not None else ""
+            display_local = f"Engine ATR15 {_display_number(engine_atr)}" if engine_atr is not None else ""
+            display_atr = f"Native ATR14 {_display_number(atr)}" if use_native_atr else display_local
+            display_detail = " | ".join(filter(None, (display_eff, display_atr)))
+            stale_detail = " | ".join(filter(None, (display_eff, display_local)))
             native = stream.get("native_interpretation", {})
             native_rows = []
             effective_at = []
             native_header = None
             if native_enabled:
                 lines.extend(_native_lines(native, daily=daily))
-                panels["NATIVE INDICATORS"].append(f"{symbol}  {native.get('status', 'UNAVAILABLE')}")
-                native_header = len(panels["NATIVE INDICATORS"]) - 1
-                rows = _native_rows({"ema20": {}, "rsi14": {}, **native})
+                panel = panels["NATIVE INDICATORS"]
+                native_status = native.get("status", "UNAVAILABLE")
+                native_header = len(panel)
+                panel.append(f"{symbol}  {_NATIVE_QUALITY_NOTICE if native_status == _AVAILABLE else native_status}")
+                rows = _native_rows({"ema20": {}, "rsi14": {}, **native}, compact=True)
                 for index, (label, value, timestamp, _) in enumerate(rows):
-                    panel = panels["NATIVE INDICATORS"]
                     if (label == "RSI14" and timestamp and index and rows[index - 1][0] == "ATR14"
                             and rows[index - 1][2] == timestamp):
-                        panel[-1] += f" / {label} {value}"
+                        panel[-1] += f"  {label} {value}"
                         native_rows[-1] = (len(panel) - 1, "ATR14 / RSI14")
+                    elif timestamp:
+                        main, _, continuation = value.partition("\n")
+                        native_rows.append((len(panel), label))
+                        panel.append(f"{label:<5} {main}")
+                        if continuation:
+                            native_rows.append((len(panel), ""))
+                            panel.append(continuation)
                     else:
-                        if timestamp:
-                            native_rows.append((len(panel), label))
-                        panel.append(f"{label} {value}" if timestamp else f"{label}  {value}")
+                        panel.append(f"{label:<5} {value}")
                     if timestamp:
                         effective_at.append(timestamp)
                 for timestamp in dict.fromkeys(effective_at):
                     if daily:
-                        panels["NATIVE INDICATORS"].extend(("Available at:", _ny(timestamp)))
+                        panel.extend(("Available at:", _ny(timestamp)))
                     else:
-                        panels["NATIVE INDICATORS"].append(f"Effective {_ny(timestamp)}")
-                panels["NATIVE INDICATORS"].append("Warmup / source quality unknown")
+                        panel.append(f"Effective {_ny(timestamp)}")
+                if native_status != _AVAILABLE:
+                    panel.append(_NATIVE_QUALITY_NOTICE)
                 reasons = list(dict.fromkeys(r for r in (
                     native.get("reason"), *(row[3] for row in rows)) if r))
-                panels["NATIVE INDICATORS"].extend(reasons[:2])
+                panel.extend(reasons[:2])
             else:
                 lines.append("  Native context: NOT REQUESTED; no local fallback.")
                 panels["NATIVE INDICATORS"].append(f"{symbol}  NOT REQUESTED | no fallback")
@@ -268,7 +323,7 @@ class TerminalMonitor:
             seconds = int(stream["timeframe"]) * 60 if stream["timeframe"].isdigit() else 86400
             max_age = max(120, 2 * seconds)
             setups = summary.get("active_structures", {}).get("live_setups", ())[:3]
-            setup_lines = [(f"Active: {setup['family']} / {setup['status']}", _level_text(setup.get("levels", {})))
+            setup_lines = [(f"Active: {setup['family']} / {setup['status']}", setup.get("levels", {}))
                            for setup in setups]
             key_levels = {level["label"]: level["price"] for level in summary.get("key_levels", ())}
             prior_labels = ("PrevDayHi", "PrevDayLo") if daily else ("PDH", "PDL")
@@ -315,14 +370,15 @@ class TerminalMonitor:
                 (group["events"][-1] for group in reversed(groups) if group["events"]), None)
             context_tail = []
             if recent:
-                coords = _level_text(_setup_levels(recent))
+                recent_levels = _setup_levels(recent)
+                coords = _level_text(recent_levels)
                 observed_at = _ny(recent["observed_at"])
                 description = f"{recent['family']} / {recent['status']}"
                 if current:
-                    pa.append(f"NEW PA{tag} · {recent['family']} {recent['status']}")
+                    pa.append(f"NEW PA{tag} · {recent['family'].replace('_', ' ')} {recent['status']}")
                     context_tail.append(f"{recent.get('direction', 'neutral')} · {observed_at}")
                 else:
-                    pa.extend(("HISTORY · not new", description))
+                    pa.extend(("HISTORY · not new", description.replace("_", " ")))
                     lines.append(f"  HISTORY (not new) {observed_at} | {description}")
                     context_tail.append(observed_at)
                     if coords:
@@ -330,19 +386,24 @@ class TerminalMonitor:
                     if recent.get("explanation"):
                         lines.append(f"    {recent['explanation']}")
                 if coords:
-                    pa.append(coords)
+                    pa.append(_level_text(recent_levels, compact=True))
                 if recent.get("explanation"):
                     context_tail.append(recent["explanation"])
             else:
                 pa.append("BASELINE · no new announcements" if previous is None else "No new key PA event")
 
             if levels:
-                pa.append(f"Levels: {levels}")
                 lines.append(f"  Levels: {levels}")
-            pa.extend(description for description, _ in setup_lines)
+                parts = ["  ".join(f"{label} {_display_number(key_levels[label], fixed=False)}"
+                                   for label in labels if label in key_levels)
+                         for labels in (("SwHi", "SwLo"), prior_labels)]
+                formatted = [part for part in parts if part]
+                formatted[0] = f"Levels: {formatted[0]}"
+                pa.extend(formatted)
+            pa.extend(description.replace("_", " ") for description, _ in setup_lines)
             atr_clock = (len(pa), stale_detail) if use_native_atr else None
-            if context_detail:
-                pa.append(context_detail)
+            if display_detail:
+                pa.append(display_detail)
             if held:
                 reason = held_reason or "older catch-up"
                 lines.append(f"  Not announced as current: {held} display-filtered event(s) "
@@ -350,16 +411,17 @@ class TerminalMonitor:
                 pa.append(f"Held {held} · {reason}")
             pa.extend(context_tail)
             for event in reversed(current[:-1]):
-                coords = _level_text(_setup_levels(event))
-                pa.append(f"NEW PA{tag} · {event['family']} {event['status']}")
+                coords = _level_text(_setup_levels(event), compact=True)
+                pa.append(f"NEW PA{tag} · {event['family'].replace('_', ' ')} {event['status']}")
                 if coords:
                     pa.append(coords)
                 if event.get("explanation"):
                     pa.append(event["explanation"])
-            for description, coords in setup_lines:
+            for description, setup_levels in setup_lines:
+                coords = _level_text(setup_levels)
                 lines.append(f"  {description}" + (f" | {coords}" if coords else ""))
                 if coords:
-                    pa.append(coords)
+                    pa.append(_level_text(setup_levels, compact=True))
             clock_slots.append((symbol, close, max_age, daily, market_row,
                                 quality_row, readiness_row if not counts else None,
                                 native_header, tuple(native_rows), atr_clock))
@@ -414,27 +476,30 @@ def _wrap(value, limit):
         value = remaining.lstrip()
 
 
-def _panel(title, contents, width, height, accent, *, color):
+def _panel(title, contents, width, height, *, color):
     def paint(text, code):
         return f"\x1b[{code}m{text}\x1b[0m" if color else text
+
     inside = width - 4
-    label = _take(title, inside)[0]
+    label = _take(title, width - 5)[0]
     body = [line for text in contents for line in _wrap(text, inside)]
     max_body = height - 2
     omitted = max(0, len(body) - max_body)
     body = body[:max_body]
     body += [""] * (max_body - len(body))
-    top = "╭─ " + label + " " + "─" * (width - 5 - visible_width(label)) + "╮"
-    rows = [paint(top, accent)]
+    rule = " " + "─" * (width - 5 - visible_width(label)) + "╮"
+    rows = [paint("╭─ ", "2") + paint(label, "1;36") + paint(rule, "2")]
     for raw in body:
         value = _take(raw, inside)[0]
         padding = " " * (inside - visible_width(value))
-        emph = ("1;33" if any(tag in value for tag in ("STALE", "UNKNOWN", "QUARANTINE", "REVIEW"))
-                else "1;92" if value.startswith("NEW PA") else None)
+        emph = ("1;33" if any(tag in value for tag in ("STALE", "FUTURE", "UNKNOWN", "QUARANTINE",
+                                                       "REVIEW_REQUIRED", "ERROR"))
+                else "1;32" if value.startswith("NEW PA")
+                else "1" if title == "MARKET" and value.startswith("Close ") else None)
         rows.append(paint("│", "2") + " " + (paint(value, emph) if emph else value)
                     + padding + " " + paint("│", "2"))
     omission = f" +{omitted} lines omitted " if omitted else ""
-    rows.append(paint("╰" + "─" + omission + "─" * (width - 3 - visible_width(omission)) + "╯", accent))
+    rows.append(paint("╰" + "─" + omission + "─" * (width - 3 - visible_width(omission)) + "╯", "2"))
     return rows
 
 
@@ -453,23 +518,24 @@ def format_tui(view, *, width, height, color=False):
         risk = "RISK " + " ".join(f"{short[label]}{count}" for label, count in risk_tags)
     usable = max(1, min(160, width - 1))
     risk_rows = list(_wrap(risk, usable))
+    risk_lines = [paint(line, "1;33" if risk_tags else "2") for line in risk_rows]
     clock_rows = view.get("clock_rows", ())
-    compact = [*risk_rows, *(line for row in clock_rows for line in _wrap(row, usable)),
-               _take("Enlarge terminal for 4 panels", usable)[0]]
+    if len(clock_rows) > 1 and visible_width(clock_rows[1]) > usable:
+        clock_rows = view.get("compact_clock_rows", clock_rows)
+    kind = "FIXED END" if view["fixed_end"] else "READ-ONLY"
+    header = f"PA OBSERVER  /  {kind}  ·  POLL {view['round']}"
+    compact = [*risk_lines, *(_wrap(header, usable)),
+               *(line for row in clock_rows[:1] for line in _wrap(row, usable)),
+               *_wrap("Enlarge terminal for 4 panels · Ctrl-C stops", usable),
+               *(line for row in clock_rows[1:] for line in _wrap(row, usable))]
     if width < 25 or height < (23 if width < 71 else 17):
         return "\n".join(compact[:max(1, height)])
     # Leave a spare column and row so terminals cannot auto-wrap/scroll the canvas.
     width, height = usable, height - 1
-    header = f"PA OBSERVER  /  LIVE MONITOR   •   POLL {view['round']}"
-    kind = "FIXED END" if view["fixed_end"] else "READ-ONLY"
-    subtitle = f"{_ny(view['timestamp'])}   {kind}   {view['source']}" if not clock_rows else ""
-    if clock_rows:
-        subtitle = f"{clock_rows[0]}   {kind}"
-    lines = [paint(_take(header, width)[0], "1;36"), *list(_wrap(subtitle, width))[:2],
-             *(paint(line, "1;33" if risk_tags else "2") for line in risk_rows),
-             *(line for row in clock_rows[1:] for line in _wrap(row, width))]
+    subtitle = clock_rows[0] if clock_rows else _ny(view["timestamp"])
+    lines = [paint(_take(header, width)[0], "1;36"), *list(_wrap(subtitle, width))[:2], *risk_lines,
+             *(paint(line, "2") for row in clock_rows[1:] for line in _wrap(row, width))]
     names = list(view["panels"])
-    accents = ("1;36", "1;35", "1;32", "1;33")
     remaining = height - len(lines) - 1
     if remaining < (6 if width >= 70 else 12):
         return "\n".join(compact[:max(1, height)])
@@ -478,17 +544,16 @@ def format_tui(view, *, width, height, color=False):
         right = width - left - 2
         top = remaining // 2
         for idx, rows in ((0, top), (2, remaining - top)):
-            a = _panel(names[idx], view["panels"][names[idx]], left, rows, accents[idx], color=color)
-            b = _panel(names[idx+1], view["panels"][names[idx+1]], right, rows, accents[idx+1], color=color)
+            a = _panel(names[idx], view["panels"][names[idx]], left, rows, color=color)
+            b = _panel(names[idx+1], view["panels"][names[idx+1]], right, rows, color=color)
             lines.extend(x + "  " + y for x, y in zip(a, b))
     else:
         # On narrow windows put readiness near the top and use one honest, compact column.
         for index, idx in enumerate((0, 3, 2, 1)):
             count = remaining // 4 + int(index < remaining % 4)
-            lines.extend(_panel(names[idx], view["panels"][names[idx]], width, count, accents[idx], color=color))
-    footer = (f"{view['source']} · Ctrl-C stops" if clock_rows else
-              "Closed bars only · Research only · Ctrl-C stops · text mode for full details")
-    lines.append(_take(footer, width)[0])
+            lines.extend(_panel(names[idx], view["panels"][names[idx]], width, count, color=color))
+    footer = f"Ctrl-C stops · {view['source']}" if clock_rows else "Ctrl-C stops · Closed bars only · Research only"
+    lines.append(paint(_take(footer, width)[0], "2"))
     return "\n".join(lines)
 
 
@@ -504,16 +569,18 @@ def clock_frame(view, now, phase, pull_started):
         freshness = _bar_freshness(close, now, limit, daily)
         stale += int(freshness != "RECENT")
         walls["MARKET"][market_row] = f"{_ny(close)}  |  {freshness}"
-        walls["DATA QUALITY"][quality_row] = f"{symbol}  {freshness} | age {age:.0f}s"
+        walls["DATA QUALITY"][quality_row] = _quality_age(symbol, freshness, age)
         if freshness != "RECENT" and readiness_row is not None:
             walls["DATA QUALITY"][readiness_row] = "Snapshot no longer current"
         if freshness != "RECENT" and atr_clock is not None:
             index, line = atr_clock
             walls["PRICE ACTION"][index] = line
         if freshness != "RECENT" and native_rows:
-            walls["NATIVE INDICATORS"][native_header] = f"{symbol}  {freshness} SNAPSHOT"
+            current_header = walls["NATIVE INDICATORS"][native_header]
+            notice = f" · {_NATIVE_QUALITY_NOTICE}" if current_header.endswith(_NATIVE_QUALITY_NOTICE) else ""
+            walls["NATIVE INDICATORS"][native_header] = f"{symbol}  {freshness} SNAPSHOT{notice}"
             for index, name in native_rows:
-                walls["NATIVE INDICATORS"][index] = f"{name}  {freshness} (last pull)"
+                walls["NATIVE INDICATORS"][index] = f"{name}  {freshness} (last pull)" if name else ""
     view["risk"]["STALE"] = stale
     # Observation state never advances on a timer. Explicitly date the retained
     # PA and native snapshot and distinguish it from the currently running pull.
@@ -521,13 +588,21 @@ def clock_frame(view, now, phase, pull_started):
     age = (f"{max(0, int((now - parse_time(timestamp)).total_seconds()))}s old"
            if timestamp else "pending")
 
-    def short(value):
-        return _ny(value) if value else "—"
+    local_now = now.astimezone(_NEW_YORK)
 
-    view["clock_rows"] = (
-        f"NY NOW {_ny(now)}  |  {phase}",
-        f"Pull start {short(pull_started)} · Bars received {short(view.get('receipt'))} · Snapshot {age}",
-    )
+    def timing(value, *, compact):
+        if not value:
+            return "—"
+        local = parse_time(value).astimezone(_NEW_YORK)
+        if compact and local.date() == local_now.date():
+            return local.strftime("%H:%M:%S %Z")
+        return _ny(local)
+
+    for key, compact in (("clock_rows", False), ("compact_clock_rows", True)):
+        started = timing(pull_started, compact=compact)
+        received = timing(view.get("receipt"), compact=compact)
+        view[key] = (f"NY NOW {_ny(now)}  ·  {phase}",
+                     f"Pull start {started} · Bars received {received} · Snapshot {age}")
     return view
 
 
