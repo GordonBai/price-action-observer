@@ -175,6 +175,7 @@ class TerminalMonitor:
         recorded_receipts = [parse_time(item["received_at"]) for item in snapshot.get("acquisitions", ())
                              if item["id"] in receipt_ids and item["source"] == source]
         clock_slots = []
+        primary_native_end = None
         for symbol in self.symbols:
             stream = streams.get(symbol)
             result, batch_size = acquisitions.get(symbol, ({}, 0))
@@ -287,7 +288,7 @@ class TerminalMonitor:
                 panel = panels["NATIVE INDICATORS"]
                 native_status = native.get("status", "UNAVAILABLE")
                 native_header = len(panel)
-                panel.append(f"{symbol}  {_NATIVE_QUALITY_NOTICE if native_status == _AVAILABLE else native_status}")
+                panel.append(f"{symbol} {_NATIVE_QUALITY_NOTICE if native_status == _AVAILABLE else native_status}")
                 if native_status != _AVAILABLE:
                     panel.append(_NATIVE_QUALITY_NOTICE)
                 rows = _native_rows({"ema20": {}, "rsi14": {}, **native}, compact=True)
@@ -308,6 +309,8 @@ class TerminalMonitor:
                             panel.append(continuation)
                     else:
                         panel.append(f"{label:<5} {value}")
+                if primary_native_end is None and native_rows:
+                    primary_native_end = len(panel)
                 reasons = list(dict.fromkeys(r for r in (
                     native.get("reason"), *(row[3] for row in rows)) if r))
                 panel.extend(reasons[:2])
@@ -423,6 +426,7 @@ class TerminalMonitor:
         return {"text": "\n".join(lines), "panels": panels, "round": self.round,
                 "timestamp": parse_time(now).isoformat(), "source": source, "fixed_end": fixed_end,
                 "risk": risk, "symbol_count": len(self.symbols), "clock_slots": tuple(clock_slots),
+                "primary_native_end": primary_native_end,
                 "receipt": max(recorded_receipts, default=None)}
 
 
@@ -462,11 +466,15 @@ def _wrap(value, limit):
     value = "".join(c if unicodedata.category(c) != "Cc" else " " for c in _ANSI.sub("", value))
     while value:
         line, remaining = _take(value, limit)
-        if remaining and not remaining.startswith(" ") and " " in line:
-            prefix, tail = line.rsplit(" ", 1)
-            # Prefer word boundaries without wasting most of a row.
-            if visible_width(prefix) >= limit // 2:
-                line, remaining = prefix, tail + remaining
+        if remaining:
+            prefix, start, aside = line.rpartition(" (")
+            if start and ")" not in aside and visible_width(prefix) >= limit // 2:
+                # Keep a parenthesized unit such as "(-1.35 ATR)" together.
+                line, remaining = prefix, start + aside + remaining
+            elif not remaining.startswith(" ") and " " in line:
+                prefix, tail = line.rsplit(" ", 1)
+                if visible_width(prefix) >= limit // 2:
+                    line, remaining = prefix, tail + remaining
         yield line.rstrip()
         value = remaining.lstrip()
 
@@ -538,6 +546,12 @@ def format_tui(view, *, width, height, color=False):
         left = (width - 2) // 2
         right = width - left - 2
         top = remaining // 2
+        if primary_end := view.get("primary_native_end"):
+            native = view["panels"]["NATIVE INDICATORS"][:primary_end]
+            needed_top = 2 + sum(1 for row in native for _ in _wrap(row, right - 4))
+            # Allow one extra row for the first symbol with native values
+            # while reserving space for both bottom panels.
+            top = max(top, min(needed_top, top + 1, remaining - 3))
         for idx, rows in ((0, top), (2, remaining - top)):
             a = _panel(names[idx], view["panels"][names[idx]], left, rows, color=color)
             b = _panel(names[idx+1], view["panels"][names[idx+1]], right, rows, color=color)

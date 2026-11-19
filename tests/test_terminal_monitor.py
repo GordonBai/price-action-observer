@@ -249,10 +249,43 @@ class TerminalMonitorTests(unittest.TestCase):
         rows = native_panel_rows(frame)
         native_panel = "\n".join(rows)
         for clue in ("PARTIAL_NATIVE_CONTEXT", "Warmup/source quality unknown", "EMA20 12.50", "ATR14 3.01",
-                     "RSI14 UNAVAILABLE"):
+                     "RSI14 UNAVAILABLE", "Hist  -0.61  Delta +0.11"):
             self.assertIn(clue, native_panel)
         self.assertIn("Available: 2026-11-18 16:00:00 EST", rows)
         self.assertLess(native_panel.index("Warmup/source quality unknown"), native_panel.index("EMA20 12.50"))
+
+    def test_daily_wide_ema_keeps_macd_continuation_across_new_york_midnight(self):
+        from pa_lens.terminal_monitor import clock_frame, format_tui
+
+        symbol = "BRK.A"
+        observed = "2026-11-18T21:00:00Z"
+        received = "2026-11-19T04:59:55Z"
+        started = dt("2026-11-19T04:59:50Z")
+        source = "robinhood:day:regular:split"
+
+        def available(**fields):
+            return dict(status="AVAILABLE_SOURCE_UNKNOWN", effective_at=observed, **fields)
+
+        native = dict(status="AVAILABLE_SOURCE_UNKNOWN",
+                      ema20=available(value="631308.75", relation="below",
+                                      distance="-3352.88", atr_multiple="-1.35"),
+                      atr14=available(value="2483.61"),
+                      rsi14=available(value="42.51"),
+                      macd=available(values=dict(macd="-16.94", signal="-13.12", histogram="-3.82"),
+                                     histogram_delta="0.17"))
+        row = dict(stream(observed, symbol=symbol, native=native, source=source), timeframe="D")
+        row["bars"][0].update(open=629000, high=631000, low=627000, close=627955.87)
+        snapshot = {"streams": [row], "acquisitions": [{"id": 7, "source": source, "received_at": received}]}
+        receipts = [((symbol,), {"status": "ELIGIBLE_OBSERVATIONS", "acquisition_id": 7})]
+        view = TerminalMonitor([symbol]).view(snapshot, receipts, now=dt(received), source=source)
+        current = dt("2026-11-19T05:00:02Z")
+        frame = format_tui(clock_frame(view, current, "WAITING", started), width=80, height=24)
+        rows = native_panel_rows(frame)
+        for clue in ("BRK.A Warmup/source quality unknown", "EMA20 631308.75", "-3352.88", "(-1.35 ATR)"):
+            self.assertIn(clue, "\n".join(rows))
+        self.assertIn("Available: 2026-11-18 16:00:00 EST", rows)
+        self.assertIn("Hist  -3.82  Delta +0.17", rows)
+        self.assertIn("2026-11-18 23:59:55 EST", frame)
 
     def test_compact_tui_retains_fixed_end_phase_risks_and_stop(self):
         from pa_lens.terminal_monitor import clock_frame, format_tui
