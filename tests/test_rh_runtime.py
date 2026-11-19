@@ -128,12 +128,11 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(j.health()['data_quality']['status'],'DATA_REVIEW_REQUIRED')
         finally:j.close()
 
-    def test_dashboard_separates_local_values_and_hides_future(self):
+    def test_dashboard_keeps_provider_and_local_diagnostics_separate(self):
         html=(Path(__file__).resolve().parents[1]/'pa_lens/dashboard.html').read_text()
         self.assertIn('id="local-indicators"',html)
-        self.assertIn('focusEvent?',html)
         self.assertIn('供应商指标未请求',html)
-        self.assertIn("stream.timeframe==='D'",html)
+        self.assertIn('id="native-indicators"',html)
 
     def test_all_adjustment_daily_only(self):
         from pa_lens.robinhood import _options

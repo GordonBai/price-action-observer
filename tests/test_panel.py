@@ -2,8 +2,11 @@
 import json
 import shutil
 import subprocess
+import threading
 import unittest
 from pathlib import Path
+
+from pa_lens.service import make_server
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,46 +18,90 @@ class PanelTests(unittest.TestCase):
         self.assertIn('id="native-context-evidence"',html)
 
     def test_candles_filters_causal_focus_and_safe_sources(self):
-        node=shutil.which('node'); browser=shutil.which('chromium')
+        node = shutil.which('node')
+        browser = next((path for path in (
+            shutil.which('chromium'), shutil.which('google-chrome'),
+            '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        ) if path and Path(path).is_file()), None)
         if not node or not browser:self.skipTest('optional Node/Chromium unavailable')
         probe=subprocess.run([node,'-e',"require('playwright')"],capture_output=True)
         if probe.returncode:self.skipTest('optional Playwright unavailable')
         script=r'''
 const {chromium}=require('playwright');
-const fs=require('fs');
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.argv[1],args:['--no-sandbox']});
  try {
  const page=await browser.newPage();
  const bars=[0,1,2].map((n)=>({time:`2026-11-17T14:3${n+1}:00+00:00`,open:10+n,high:12+n,low:9+n,close:11+n}));
  const events=[{id:'a',observed_at:bars[1].time,family:'inside_bar',status:'observed',direction:'neutral',explanation:'安全文字 <script>window.pwned=true</script>',anchors:{first_time:bars[0].time,level:10},knowledge_version:'abc',uncertainty:'不确定性',knowledge_references:[{title:'内包',summary:'知识',counterexample:'反例',source_urls:['https://example.com/source','javascript:alert(1)']}]},{id:'b',observed_at:bars[2].time,family:'double_bottom',status:'candidate',direction:'long',explanation:'双底候选'}];
- const stream={symbol:'T',timeframe:'1',source:'fixture',bar_count:3,last_bar_close:bars[2].time,age_seconds:100,freshness:'HISTORICAL',bars,events,state:{knowledge_version:'abc'}};
- let calls=0;
- await page.route('**/snapshot',route=>{calls++;return route.fulfill({json:{streams:[stream,{...stream,symbol:'U',events:[],bars:[]}],notice:'测试快照'}})});
- await page.route('http://panel.test/',route=>route.fulfill({contentType:'text/html',body:fs.readFileSync(process.argv[2],'utf8')}));
- await page.goto('http://panel.test/');await page.locator('#token').fill('not-a-real-secret');await page.locator('#connect').click();
+ const stream={symbol:'T',timeframe:'1',source:'fixture',bar_count:3,last_bar_close:bars[2].time,age_seconds:100,freshness:'RECENT',readiness:'DATA_REVIEW_REQUIRED',data_quality:{quarantined_count:1},bars,events,state:{knowledge_version:'abc'},native_interpretation:{atr14:{status:'UNAVAILABLE',reason:'原生有效值已过期'}}};
+ const empty={...stream,symbol:'U',events:[],bars:[]};
+ let calls=0, fail=false;
+ await page.route('**/snapshot',route=>{
+  calls++;
+  if(route.request().headers().authorization!=='Bearer not-a-real-secret'||fail) return route.fulfill({status:401});
+  return route.fulfill({json:{streams:[stream,empty],notice:'测试快照'}});
+ });
+ await page.goto(process.argv[2]);
+ const denied = await page.request.get(new URL('/snapshot', process.argv[2]).href);
+ if(denied.status()!==401)throw Error('snapshot endpoint must require bearer auth');
+ await page.locator('#token').fill('not-a-real-secret');await page.locator('#connect').click();
  await page.waitForFunction(()=>document.querySelectorAll('.candle-body').length===3);
  if(await page.locator('.candle-wick').count()!==3)throw Error('OHLC wicks absent');
+ if(await page.locator('#hero-close').innerText()!=='13.00')throw Error('latest close missing');
+ if(await page.locator('.price-tick').count()<3)throw Error('price scale missing');
+ if(!(await page.locator('#quality-warning').innerText()).includes('隔离'))throw Error('missing quarantine');
+ if(!(await page.locator('#native-context').innerText()).includes('已过期'))throw Error('missing age warning');
+ await page.setViewportSize({width:390,height:844});
+ if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('mobile page overflowed');
+ await page.locator('.bar-hit-target').first().focus();
+ if(!(await page.locator('#chart-tooltip').innerText()).includes('O 10'))throw Error('keyboard OHLC missing');
  await page.selectOption('#family-filter','inside_bar');
  if(await page.locator('#events tr').count()!==1)throw Error('family filter failed');
+ await page.locator('#events details > summary').first().click();
+ await page.locator('#events details details > summary').first().click();
+ await page.locator('#events tr').first().evaluate(row => { row.dataset.beforeRefresh = 'true'; });
+ await page.locator('#connect').click();
+ await page.waitForFunction(() => !document.querySelector('#events tr[data-before-refresh]'));
+ if(await page.locator('#events details[open] details[open] a:visible').count()!==1)throw Error('refresh closed the expanded evidence');
  await page.locator('#events button').first().click();
  if(await page.locator('.candle-body').count()!==2)throw Error('event focus leaked future bars');
+ if(await page.locator('#hero-close').innerText()!=='12.00')throw Error('event focus leaked latest close');
+ if((await page.locator('#hero-time').innerText()).includes('09:33'))throw Error('event focus leaked latest time');
+ if(await page.locator('.time-tick[data-time*="14:33"]').count())throw Error('event focus leaked a future time tick');
+ if(await page.locator('#events button[aria-pressed=true]:focus').count()!==1)throw Error('historical event lost keyboard focus');
  if(!(await page.locator('#focus-info').innerText()).includes('14:32'))throw Error('focus time absent');
  if(await page.locator('#events a[href^="javascript:"]').count())throw Error('unsafe source URL');
+ if(await page.locator('#events script').count())throw Error('explanation was rendered as HTML');
  if(await page.evaluate(()=>window.pwned))throw Error('unsafe text');
  await page.locator('#clear-focus').click();
  if(await page.locator('.candle-body').count()!==3)throw Error('clear focus failed');
+ fail=true;await page.locator('#connect').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('已断开'));
+ if(!(await page.locator('#native-context').innerText()).includes('已断开'))throw Error('disconnect retained native interpretation');
+ fail=false;await page.locator('#connect').click();
+ await page.waitForFunction(()=>!document.querySelector('#status').textContent.includes('已断开'));
  await page.selectOption('#family-filter','');await page.selectOption('#status-filter','candidate');
  if(await page.locator('#events tr').count()!==1)throw Error('status filter failed');
  await page.selectOption('#streams','1');
  if(await page.locator('.candle-body').count())throw Error('stream change retained chart');
- await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('U'));
+ if(await page.locator('#hero-close').innerText()!=='—')throw Error('empty stream retained close');
+ await page.locator('#connect').click();await page.waitForFunction(()=>document.querySelector('#hero-symbol').textContent==='U');
  if(await page.inputValue('#streams')!=='1')throw Error('refresh lost stream identity');
  console.log(JSON.stringify({ok:true,calls}));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
 '''
-        p=subprocess.run([node,'-e',script,browser,str(ROOT/'pa_lens/dashboard.html')],capture_output=True,text=True,timeout=40)
+        with make_server(object(), 'unused-test-token', port=0) as server:
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f'http://127.0.0.1:{server.server_port}/'
+                p = subprocess.run([node, '-e', script, browser, url],
+                                   capture_output=True, text=True, timeout=40)
+            finally:
+                server.shutdown()
+                thread.join()
         if p.returncode and 'socket() failed: Operation not permitted' in p.stderr:
             self.skipTest('Chromium blocked by environment socket policy')
         self.assertEqual(p.returncode,0,p.stderr)
@@ -86,7 +133,9 @@ Object.assign(ctx.fixture.streams[0].native_interpretation,{
 });
 vm.runInContext('snapshot=fixture;render()',ctx);
 function all(el,p){return [ ...(p(el)?[el]:[]), ...el.children.flatMap(x=>all(x,p)) ];}
-function countCandles(){return all(elements.chart,x=>x.attrs.class==='candle-body').length}
+function text(el){return [el.textContent,...el.children.map(text)].join(' ')}
+function nativeText(){return text(elements['native-context'])}
+function countCandles(){return all(elements.chart,x=>x.attrs.class?.split(' ').includes('candle-body')).length}
 assert.equal(countCandles(),3,'need OHLC candles');
 const hits=all(elements.chart,x=>x.attrs.class==='bar-hit-target');
 assert.equal(hits.length,3,'exact per-bar hit targets');
@@ -103,12 +152,12 @@ markers[0].listeners.focus();assert(elements['chart-tooltip'].textContent.includ
 assert(elements['chart-tooltip'].textContent.includes('<img src=x>'),'explanation must retain original plain text');
 assert.equal(all(elements['chart-tooltip'],x=>x.tagName==='img').length,0,'tooltip text must not become HTML');
 
-assert(elements['native-context'].textContent.includes('48.55'),'primary summary missing EMA value');
-assert(elements['native-context'].textContent.includes('低于'),'primary summary needs Chinese relation');
+assert(nativeText().includes('48.55'),'primary summary missing EMA value');
+assert(nativeText().includes('低于'),'primary summary needs Chinese relation');
 for(const token of ['VWAP','49.22','ATR14','52.75','47.25']){
- assert(elements['native-context'].textContent.includes(token),'intraday summary missing '+token);
+ assert(nativeText().includes(token),'intraday summary missing '+token);
 }
-assert(!elements['native-context'].textContent.includes('MACD'),'absent pack key should not render');
+assert(!nativeText().includes('MACD'),'absent pack key should not render');
 assert(elements['native-context-evidence'].textContent.includes('generated_at'),'provenance must remain expandable');
 assert(JSON.stringify(elements['native-indicators']).includes('histogram'), 'native multi-fields missing');
 assert(JSON.stringify(elements['native-indicators']).includes('null'), 'null must not become zero');
@@ -121,11 +170,12 @@ all(elements.events,x=>x.tagName==='button')[0].listeners.click();assert.equal(c
 assert(elements['focus-info'].textContent.includes('14:32'));
 assert.equal(elements['native-indicators'].children.length,0,'historical focus leaked later native values');
 assert(elements['native-notice'].textContent.includes('历史定位隐藏原生快照'));
-assert(elements['native-context'].textContent.includes('禁止后来快照回填'),'historical native primary context must hide');
+assert(nativeText().includes('禁止后来快照回填'),'historical native primary context must hide');
 assert(all(elements.chart,x=>x.attrs.class==='pa-event-marker').every(x=>Date.parse(x.attrs['data-observed-at'])<=Date.parse(bars[1].time)),'future marker leaked');
 assert(!elements['native-context-evidence'].textContent.includes('48.55'),'historical focus leaked provenance values');
 assert.equal(all(elements.events,x=>x.tagName==='a').length,1,'reject unsafe source URL');
 assert(elements.context.textContent.includes('事件未保存语境'),'must not backfill latest context');
+assert(elements['local-indicators'].textContent.includes('隐藏最新计算值'),'must not backfill local indicators');
 assert(all(elements.events,x=>x.textContent==='反例 / 边界：counter').length===1,'source counterexample absent');
 assert(all(elements.events,x=>x.tagName==='pre'&&x.textContent.includes('audio not heard')).length===1,'source review boundary absent');
 assert(all(elements.events,x=>x.tagName==='img').length===0,'text must not become markup');
@@ -144,15 +194,17 @@ elements.streams.value='1';elements.streams.listeners.change();assert.equal(coun
 vm.runInContext("renderChart([{time:'2026-11-18T00:00:00Z',open:10,high:12,low:9,close:11}],{symbol:'SOXL',timeframe:'D'},[])",ctx);
 all(elements.chart,x=>x.attrs.class==='bar-hit-target')[0].listeners.focus();
 assert(elements['chart-tooltip'].textContent.includes('交易日 2026-11-17'),'daily label must not shift to availability day');
+assert(elements['chart-tooltip'].textContent.includes('日线'),'daily chart must identify the timeframe');
 assert(elements['chart-tooltip'].textContent.includes('保守可知时间'),'daily availability distinct');
 vm.runInContext("renderChart([{time:'2026-11-18T21:00:00+00:00',open:10,high:12,low:9,close:11}],{symbol:'SOXL',timeframe:'D'},[])",ctx);
 all(elements.chart,x=>x.attrs.class==='bar-hit-target')[0].listeners.focus();
 assert(elements['chart-tooltip'].textContent.includes('交易日 2026-11-18'),'canonical daily close uses NY session date');
 vm.runInContext("renderNativeContext({native_interpretation:{macd:{status:'AVAILABLE_SOURCE_UNKNOWN',value:'0.3',values:{macd:'0.8',signal:'0.5',histogram:'0.3'},histogram_delta:'0.5'}}})",ctx);
-for(const token of ['MACD','0.8','0.5','0.3']){
- assert(elements['native-context'].textContent.includes(token),'daily summary missing '+token);
+for(const token of ['MACD','0.80','0.50','0.30']){
+ assert(nativeText().includes(token),'daily summary missing '+token);
 }
-assert(!elements['native-context'].textContent.includes('undefined'),'native fields should display without undefined');
+assert(!nativeText().includes('undefined'),'native fields should display without undefined');
+assert.equal(vm.runInContext("displayNumber('-0.00001234')",ctx),'-0.0000123','tiny values must not display as zero');
 (async()=>{
  let resolves=[];ctx.fetch=()=>new Promise(r=>resolves.push(r));
  const first=vm.runInContext('refresh()',ctx),second=vm.runInContext('refresh()',ctx);
@@ -161,9 +213,9 @@ assert(!elements['native-context'].textContent.includes('undefined'),'native fie
  resolves[0]({ok:true,json:async()=>ctx.fixture});await first;
  assert(elements.status.textContent.startsWith('NEW'),'stale response replaced newer snapshot');
  ctx.fetch=async()=>({ok:false,status:401});await vm.runInContext('refresh()',ctx);
- assert(elements.status.textContent.startsWith('DISCONNECTED'),'failure must mark stale display');
- assert(elements['native-notice'].textContent.startsWith('DISCONNECTED'),'native failure must explicitly mark stale');
- assert(elements['native-context'].textContent.startsWith('DISCONNECTED'),'primary native context must clear on fetch failure');
+ assert(elements.status.textContent.startsWith('已断开'),'failure must mark stale display');
+ assert(elements['native-notice'].textContent.startsWith('已断开'),'native failure must explicitly mark stale');
+ assert(nativeText().trim().startsWith('已断开'),'primary native context must clear on fetch failure');
 assert(!elements['native-context-evidence'].textContent.includes('48.55'),'disconnect leaked provenance values');
  assert.equal(elements['native-indicators'].children.length,0,'stale native values must hide');
  assert(!JSON.stringify(elements).includes('not-a-real-secret'),'credential rendered in output');

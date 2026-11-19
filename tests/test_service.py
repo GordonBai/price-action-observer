@@ -300,7 +300,7 @@ const elements={};
 const document={getElementById(id){return elements[id]||(elements[id]=new Element());},createElement(tag){return new Element(tag)},createElementNS(ns,tag){return new Element(tag)}};
 const ctx={document,setInterval(){}};vm.createContext(ctx);
 vm.runInContext(SCRIPT,ctx);
-vm.runInContext(`snapshot={streams:[{symbol:'SOXL',timeframe:'1',source:'test',bar_count:1,bars:[],events:[{family:'double_bottom',status:'armed',direction:'long',observed_at:'now',explanation:'text',trigger:11,stop:9,target:13,anchors:{neckline:10}}],state:{context:'range',bars_in_segment:10,gap_count:0,config_hash:'abc',mode:'research_only',coverage:'partial',recent_bars:[{private_large_marker:'SHOULD_NOT_RENDER'}],events:[{secret_marker:'SHOULD_NOT_RENDER'}]}}]};render();`,ctx);
+vm.runInContext(`snapshot={streams:[{symbol:'SOXL',timeframe:'1',source:'test',bar_count:1,bars:[],events:[{id:'fixture-event',family:'double_bottom',status:'candidate',direction:'long',observed_at:'2026-11-17T14:31:00Z',explanation:'text',trigger:11,stop:9,target:13,anchors:{neckline:10}}],state:{context:'range',bars_in_segment:10,gap_count:0,config_hash:'abc',mode:'research_only',coverage:'partial',recent_bars:[{private_large_marker:'SHOULD_NOT_RENDER'}],events:[{secret_marker:'SHOULD_NOT_RENDER'}]}}]};render();`,ctx);
 function allText(el){return el.textContent+el.children.map(allText).join('\n')}
 console.log(JSON.stringify({context:elements.context.textContent,events:allText(elements.events)}));
 """
