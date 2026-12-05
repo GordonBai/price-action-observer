@@ -1,19 +1,57 @@
-# PA Agent
+<div align="center">
+<h1>PA Agent</h1>
+<p>A trading agent that remembers why you entered a position and flags the evidence that changes your plan.</p>
 
-[简体中文](README.zh-CN.md)
+[![Tests](https://github.com/GordonBai/price-action-observer/actions/workflows/tests.yml/badge.svg?branch=PA-Agent)](https://github.com/GordonBai/price-action-observer/actions/workflows/tests.yml?query=branch%3APA-Agent)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)
+[![MIT license](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-PA Agent is a local decision-support tool for reviewing manually managed U.S. equity and ETF trade plans. It processes completed candles, records the evidence available at each decision point, and shows how that evidence relates to the plan. You review and execute trades yourself. The built-in rules work without a model key.
+**English** · [简体中文](README.zh-CN.md)
 
-A **Trade Thread** follows one plan from setup through position management and close. Each thread keeps its own thesis, trigger, invalidation level, protective stop, target, and manually recorded operations. Two threads can use the same market feed and reach different conclusions because their plans differ. The dashboard lets you inspect the evidence, timing, and reasoning for each thread.
+[Overview](#overview) · [Demo](#demo) · [Quick start](#quick-start) · [Architecture](#architecture) · [Live use](#live-use) · [Evaluation](#evaluation)
 
-## Run the synthetic demo
+</div>
 
-From the repository root on macOS or Linux, with Python 3.11 or later:
+## Overview
+
+At 10:05 a.m., GOOGL breaks below a day trader’s breakout level. A swing trader who bought it last week sees the same candle. Should both reconsider their positions? PA Agent gives each plan its own **Trade Thread**. Each thread remembers the trader’s thesis, fills, cost basis, timeframe and exit conditions, and checks new evidence against those commitments.
+
+Built for the **Markets & Trading** track at the December 5, 2026 Agentic Finance Hack in New York, PA Agent gives the trader control over what the agent can do. Its job is to monitor the market and review the plan as evidence changes. The agent can flag a failed setup, surface a news event that challenges the thesis, or call for a protective exit review. Its evidence is visible in the dashboard. The trader controls the position and places every order. [Organizer’s event brief](https://luma.com/financehack)
+
+| Capability | What the trader sees |
+| --- | --- |
+| Price action across timeframes | Completed candles, candidate and confirmed structures, and the specific close or price level that matters to the selected plan. [Structure guide](docs/STRUCTURES.md) |
+| News and liquidity | Timestamped headlines, corrections, bid/ask spreads and available Level 2 snapshots. Each thread applies its own rules for which events deserve attention. [Market data guide](docs/ROBINHOOD.md) |
+| Optional AI review | TypeSafe’s Jev receives a structured JSON snapshot and chooses among rule-approved responses, including abstaining. The dashboard keeps the rule result available alongside the model review. [Jev setup](docs/ROBINHOOD.md#optional-jev-decisions) |
+| Auditable replay | Select a moment, switch plans and inspect the evidence each could use at that time. A late candle or news correction appears when it becomes available. [Replay guide](docs/ROBINHOOD.md#replay-two-trade-plans-on-one-googl-tape) |
+
+## Demo
+
+![PA Agent dashboard replaying two GOOGL plans on the same synthetic market data](docs/images/trade-threads.png)
+
+The bundled replay follows **A**, a 100-share swing position bought at **$100** a week earlier, and **B**, a five-minute breakout trade. All prices, news and fills in this example are synthetic. These are the built-in rules’ observations.
+
+| Replay clock (New York) | A · Swing | B · Intraday |
+| --- | --- | --- |
+| 10:01:05 | A simulated rate announcement arrives and stays in the background for this plan. | The same news calls for immediate attention under the intraday plan’s interruption policy. |
+| 10:05:19 | The position remains open with a $95 protective level. | B holds 20 shares. The last available five-minute close still supports the breakout. |
+| 10:05:20 | The daily thesis still holds under the plan’s rules. | The delayed five-minute close of **$98.80** arrives, below the **$99** invalidation level. The agent flags the failed breakout. |
+| 10:15:20 | A five-minute close at **$93.50** triggers a protective review. The ledger still shows 100 shares. | The thread is flat following the trader’s recorded sale at 10:08. |
+
+In the dashboard, select **B** at 10:05:20 and click the **$98.80** evidence row. The chart focuses the candle that caused the change. Switch to **A** to inspect its stop against the same market snapshot. [Demo ledger](examples/pa/synthetic_thread_ledger.jsonl)
+
+## Quick start
+
+From a macOS or Linux terminal with Python 3.11+, clone the hackathon branch and run the demo. It works without provider credentials or a model key.
 
 ```sh
+git clone --branch PA-Agent --single-branch https://github.com/GordonBai/price-action-observer.git
+cd price-action-observer
 ./setup-venv.sh
 . .venv/bin/activate
+```
 
+```sh
 demo_dir="$(mktemp -d)"
 python -m examples.pa.thread_demo --dir "$demo_dir"
 export PA_LENS_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
@@ -25,50 +63,55 @@ python -m pa_lens serve --port 8081 \
   --thread-replay-anchors "$demo_dir/replay-anchors-2026-12-04.json"
 ```
 
-Open the [English dashboard](http://127.0.0.1:8081/?lang=en) or the [Chinese dashboard](http://127.0.0.1:8081/) and enter the token printed in your terminal. Use the **中文 / English** selector to switch languages. The token authenticates your local dashboard session. Keep it private.
+Open the local replay and enter the token printed in your terminal. The link opens the 10:05:20 example. Use the timeline to step back one second or jump to the protective review. Press Ctrl-C in the terminal to stop the server. [Open the English demo](http://127.0.0.1:8081/?lang=en&symbol=GOOGL&thread_id=B&as_of=2026-12-04T15%3A05%3A20Z)
 
-The demo generates simulated candles, quotes, news, and two plans for the same GOOGL ticker. Use the replay controls and compare the intraday breakout and swing threads at **10:05:20 ET**, when a delayed completed bar becomes visible, and **10:15:20 ET**, when the swing plan reaches a protective review. The replay runs locally using only the generated inputs, with no provider credentials or model key. Press Ctrl-C in the terminal to stop the server.
+To review these same simulated events with **Jev**, stop the server, set `JEV_PROVIDER=typesafe` and a TypeSafe-issued `JEV_API_KEY`, then run `python -m examples.pa.thread_demo_jev --dir "$demo_dir/with-jev"`. This sends the synthetic cases to TypeSafe. Set `demo_dir="$demo_dir/with-jev"` and rerun the `serve` command above. The dashboard labels these responses as retrospective model reviews.
 
-## Connect market data
+## Architecture
 
-- **Robinhood** is the primary source for supported market bars, quotes, and native indicators. Live reads require a working `codex` executable, an already authorized Robinhood MCP connection, and a compatible Robinhood trading infra checkout. Supply its root via `--infra-root`. The checkout must provide `CodexMarketTransport` in `src/trading_execution/transport.py`. [Robinhood setup and data contract](docs/ROBINHOOD.md)
-- **Alpaca** can supply an optional equity news stream alongside Robinhood bars via `--news alpaca`. A separate `poll-alpaca` command explicitly selects Alpaca for one-minute bars. Both require `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY`, and the applicable data entitlement. The one-minute poller accepts `--feed sip` or `--feed iex`. A Robinhood failure is surfaced to the operator, and the selected bar source stays fixed.
-- **Local history** can be supplied as canonical JSONL or CSV for `replay`, and `swing --input` supports a one-shot daily scan from a file. Use bar close timestamps, or pass the explicit open-time adapter to `replay`. [Packet schema](docs/PACKET_SCHEMA.md)
-
-Set `RH_INFRA` to the root of your Robinhood trading infra checkout in the shell. The wizard provides an interactive setup for live polling and daily scans:
-
-```sh
-python -m pa_lens wizard
+```mermaid
+flowchart TD
+    market["Robinhood MCP · bars, indicators, quotes and depth"] --> journal
+    news["Alpaca · optional equity news"] --> journal
+    plan["Trader · plans and recorded fills"] --> journal
+    journal["SQLite journal · timestamped evidence and plan revisions"] --> rules
+    rules["Price action and risk rules for each Trade Thread"] --> view
+    rules --> packet["Structured JSON with evidence and permitted responses"]
+    packet --> jev["Optional Jev review"]
+    jev --> validate["Check choice, evidence, and plan revision"]
+    validate --> view["Dashboard · rule result, model status and cited evidence"]
+    view --> trader["Trader reviews and acts"]
 ```
 
-For a direct two-poll check with the same local dashboard token:
+The market snapshot is shared. Each thread applies its own clock and conditions. A swing thesis can use a daily close while its protective stop uses a five-minute close. For a live Jev review, the operator explicitly authorizes the thread and evidence sources. If the response is unavailable, stale or invalid, the deterministic rule result remains visible. [Thread evaluation contract](docs/THREAD_EVALUATION.md)
+
+## Live use
+
+Robinhood MCP is the default source for U.S. equity and ETF prices. Live access requires the `codex` executable, an authorized Robinhood MCP connection and a compatible local checkout containing `src/trading_execution/transport.py` with `CodexMarketTransport`. Set `RH_INFRA` to that checkout’s path. In the environment prepared above, start a bounded two-poll session with the command below.
 
 ```sh
 python -m pa_lens poll-robinhood --infra-root "$RH_INFRA" \
   --symbols SPY --interval 5minute --bounds regular --count 2 \
-  --output text --db local_data/spy-live.sqlite3 --serve-port 8080
+  --quotes --level2 --output text --db local_data/spy-live.sqlite3 --serve-port 8080
 ```
 
-While the poller is running, open the [live dashboard](http://127.0.0.1:8080/?lang=en). Run the dashboard inside the collector with `--serve-port` so both share the journal without a second writer. Use a dashboard token of at least 16 characters. Keep tokens, provider keys, private inputs, and journals out of version control. [Terminal and wizard guide](docs/TERMINAL_MONITOR.md)
+- **Dashboard and daily scans.** Open the local dashboard while the collector is running. For an interactive setup or daily swing scan, run `python -m pa_lens wizard`. [Live dashboard](http://127.0.0.1:8080/?lang=en) · [Terminal guide](docs/TERMINAL_MONITOR.md)
+- **News.** Add `--news alpaca` and supply `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` with news access. Robinhood continues to supply the price data. [Provider setup](docs/ROBINHOOD.md)
+- **Trade Threads and Jev.** Import manually recorded operations with `python -m pa_lens thread-import EVENTS.jsonl --db JOURNAL.sqlite3`. To enable live Jev review, set `JEV_PROVIDER=typesafe` and `JEV_API_KEY`, then add `--thread-jev THREAD_ID` and `--thread-jev-source SOURCE` to the poller for each thread and evidence source you authorize. [Ledger example](examples/pa/synthetic_thread_ledger.jsonl) · [Model configuration](docs/ROBINHOOD.md#optional-jev-decisions)
 
-## Optional Jev review
+## Evaluation
 
-Jev is a TypeSafe model review layer. To opt in, supply `JEV_PROVIDER=typesafe` and a TypeSafe-issued `JEV_API_KEY` in the server environment. `JEV_MODEL` is optional and defaults to `jev-latest`. The live market review uses `poll-robinhood --jev`. Historical recomputation uses `serve --replay-session YYYY-MM-DD --jev` and records its own recomputation time.
-
-For a live Trade Thread, enable Jev by naming the exact thread and the permitted evidence sources using `--thread-jev THREAD_ID` and `--thread-jev-source SOURCE`. These options authorize sending eligible context to TypeSafe. The rules remain available when Jev is disabled or unavailable. [Jev settings](docs/ROBINHOOD.md#optional-jev-decisions)
-
-## Import and evaluate your own plans
-
-Use `thread-import EVENTS.jsonl --db JOURNAL.sqlite3` with `python -m pa_lens` to import manually recorded operations. Attach the actual `effective_at` to manual events and let the journal assign the receipt time. During replay, a late entry becomes visible at its recorded receipt time. [Example event ledger](examples/pa/synthetic_thread_ledger.jsonl)
-
-Use `benchmark-replay` to compare costed price baselines with available archived decisions, and `evaluate-thread-decisions` to compare saved decisions with frozen blind labels. [Offline evaluation guide](docs/THREAD_EVALUATION.md)
-
-## Tests and license
+Run a software check and a costed benchmark with the bundled fixture:
 
 ```sh
 python -m unittest discover -s tests -v
+python knowledge/kb.py validate
+python -m pa_lens benchmark-replay examples/pa/synthetic_double_bottom.jsonl \
+  --start 2026-11-17T14:30:00Z --end 2026-11-17T14:44:00Z --cost-bps 10
 ```
 
-The tests use local fixtures and mocked provider calls. PA Agent is a research tool for decision support. Verify market data and any decisions independently before trading.
+For a strategy comparison, supply a longer tape with indicator warmup. Baselines include cash, buy-and-hold, EMA, Donchian, MACD and RSI. The benchmark also reports a hindsight upper bound under the same trade budget. To evaluate the news and Jev path, supply the archived thread decisions for the same window. The short bundled fixture demonstrates replay mechanics. [Benchmark methodology](docs/THREAD_EVALUATION.md) · [Price action knowledge base](knowledge/README.md)
 
-PA Agent builds on roan-maverick’s AI Agent Lens and preserves the upstream copyright in the MIT license. [AI Agent Lens](https://github.com/roan-maverick/tradingview-indicator-for-ai-agents) · [MIT License](LICENSE)
+## License
+
+PA Agent builds on roan-maverick’s AI Agent Lens and preserves its MIT attribution. [MIT license](LICENSE) · [Upstream project](https://github.com/roan-maverick/tradingview-indicator-for-ai-agents)

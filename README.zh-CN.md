@@ -1,19 +1,57 @@
-# PA Agent
+<div align="center">
+<h1>PA Agent</h1>
+<p>为日内和波段交易者持续跟踪建仓理由，在新证据影响交易计划时提醒复核。</p>
 
-[English](README.md)
+[![测试状态](https://github.com/GordonBai/price-action-observer/actions/workflows/tests.yml/badge.svg?branch=PA-Agent)](https://github.com/GordonBai/price-action-observer/actions/workflows/tests.yml?query=branch%3APA-Agent)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)
+[![MIT 许可证](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-PA Agent 是一个在本地运行的决策辅助工具，用于复核人工管理的美股与 ETF 交易计划。它处理已收盘的 K 线，记录每个决策时点可见的证据，并展示这些证据如何影响计划。交易由你自行判断和执行。内置规则无需模型密钥即可运行。
+[English](README.md) · **简体中文**
 
-**交易线程（Trade Thread）** 跟踪一套计划从建立、持仓管理到结束的全过程。每条线程分别保存交易逻辑、触发条件、失效位、保护止损位、目标位和人工记录的操作。两条线程可以使用同一行情源，并因计划不同而得出不同结论。你可以在仪表板里查看各线程的证据、时点和判断依据。
+[项目概览](#项目概览) · [效果展示](#效果展示) · [快速开始](#快速开始) · [系统架构](#系统架构) · [接入实盘数据](#接入实盘数据) · [评估方法](#评估方法)
 
-## 运行模拟演示
+</div>
 
-在 macOS 或 Linux 上安装 Python 3.11 或更高版本，然后在仓库根目录运行以下命令。
+## 项目概览
+
+上午 10:05，GOOGL 跌破了日内突破策略的关键价位。如果你上周就已建仓，这根 K 线也足以推翻你的波段计划吗？PA Agent 为每份计划建立独立的**交易线程（Trade Thread）**。线程记住建仓理由、成交、成本、观察周期和退出条件，持续检查新行情和新闻是否改变了原先的判断。
+
+本项目面向 2026 年 12 月 5 日纽约 **Agentic Finance Hack** 的 **Markets & Trading** 赛道。主办方关心金融 Agent 应该获得多大权限。PA Agent 把盯盘和复核交易条件交给 Agent：它能识别突破失效、指出哪条新闻动摇了建仓理由，或提示检查保护性止损。每次提醒都能在仪表板上查看依据，仓位调整和下单由交易者决定。[主办方活动说明](https://luma.com/financehack)
+
+| 功能 | 交易者能看到什么 |
+| --- | --- |
+| 多周期价格行为分析 | 查看已收盘的 K 线，区分形态候选与确认，追溯选中计划所依据的收盘价或关键价位。[结构说明](docs/STRUCTURES.md) |
+| 新闻与流动性 | 查看新闻及其更正、买卖价差和可用的 Level 2 盘口快照。每份计划分别判断哪些事件值得立即关注。[市场数据说明](docs/ROBINHOOD.md) |
+| 可选的 AI 复核 | TypeSafe 的 Jev 读取结构化 JSON，在规则允许的候选项中选择，也可以放弃判断。仪表板同时保留原始规则结果。[Jev 配置](docs/ROBINHOOD.md#optional-jev-decisions) |
+| 可追溯的回放 | 在同一时刻切换计划，查看各自当时可用的证据。迟到的 K 线和后续更正的新闻，到达后才进入判断。[回放说明](docs/ROBINHOOD.md#replay-two-trade-plans-on-one-googl-tape) |
+
+## 效果展示
+
+![PA Agent 仪表板用同一段 GOOGL 模拟行情回放两份计划](docs/images/trade-threads.png)
+
+示例中，**A** 是一周前以 **100 美元**买入 100 股的波段仓，**B** 是按五分钟收盘确认突破的日内交易。下表是内置规则的实际输出，行情、新闻和成交均为合成数据。
+
+| 回放时刻（纽约时间） | A · 波段计划 | B · 日内计划 |
+| --- | --- | --- |
+| 10:01:05 | 收到模拟利率公告。按这份计划，消息只作为背景。 | 同一则消息命中日内计划设定的条件，需立即关注。 |
+| 10:05:19 | 仍持仓，保护位为 95 美元。 | B 持有 20 股，此时可见的最近一根五分钟收盘仍支持突破。 |
+| 10:05:20 | 按日线判断，持仓理由依然成立。 | 迟到的五分钟收盘价 **98.80 美元**已可见，低于 **99 美元**失效位，Agent 标记突破失效。 |
+| 10:15:20 | 收到五分钟收盘价 **93.50 美元**，触发保护性止损复核。持仓记录仍是 100 股。 | 交易者已在 10:08 记录卖出，此时为空仓。 |
+
+打开回放，在 10:05:20 选择 **B**，点击 **$98.80** 的证据行，图表会定位到触发判断的那根 K 线。切换至 **A**，即可在同一份行情快照上检查它自己的保护条件。[演示交易记录](examples/pa/synthetic_thread_ledger.jsonl)
+
+## 快速开始
+
+在装有 Python 3.11 或更新版本的 macOS 或 Linux 终端中，克隆黑客松分支。这个演示可以离线运行，无需行情账户或模型密钥。首次安装依赖需要联网。
 
 ```sh
+git clone --branch PA-Agent --single-branch https://github.com/GordonBai/price-action-observer.git
+cd price-action-observer
 ./setup-venv.sh
 . .venv/bin/activate
+```
 
+```sh
 demo_dir="$(mktemp -d)"
 python -m examples.pa.thread_demo --dir "$demo_dir"
 export PA_LENS_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
@@ -25,50 +63,55 @@ python -m pa_lens serve --port 8081 \
   --thread-replay-anchors "$demo_dir/replay-anchors-2026-12-04.json"
 ```
 
-打开[中文仪表板](http://127.0.0.1:8081/)或[英文仪表板](http://127.0.0.1:8081/?lang=en)，输入终端显示的令牌。可通过 **中文 / English** 菜单切换语言。该令牌用于本地仪表板的身份验证，请妥善保管。
+打开本地回放，输入终端打印的令牌。下面的链接直接定位到 10:05:20，可以退回一秒比较证据，也可以跳到保护性止损复核时刻。按 Ctrl-C 停止服务。[打开中文演示](http://127.0.0.1:8081/?lang=zh-CN&symbol=GOOGL&thread_id=B&as_of=2026-12-04T15%3A05%3A20Z)
 
-演示会为同一个 GOOGL 标的生成模拟 K 线、报价、新闻以及两套计划。在回放中切换日内突破线程与波段线程，比较两个时点。美东时间 **10:05:20**，一根延迟送达的已收盘 K 线变为可见。**10:15:20**，波段计划触发保护条件复核。整个回放在本地运行，只使用生成的模拟数据，无需数据供应商凭据或模型密钥。在终端按 Ctrl-C 可停止服务。
+要用 **Jev** 复核同一组模拟事件，先停止服务，设置 `JEV_PROVIDER=typesafe` 和 TypeSafe 签发的 `JEV_API_KEY`，再执行 `python -m examples.pa.thread_demo_jev --dir "$demo_dir/with-jev"`。这会将合成样例发送给 TypeSafe。设置 `demo_dir="$demo_dir/with-jev"` 后重新运行上面的 `serve` 命令，仪表板会将返回结果标记为事后模型复核。
 
-## 接入行情与资讯
+## 系统架构
 
-- **Robinhood** 是受支持的行情 K 线、报价和原生技术指标的主要来源。读取实时数据需要可用的 `codex` 程序、已授权的 Robinhood MCP 连接，以及兼容的 Robinhood trading infra 源码检出。通过 `--infra-root` 指定该检出的根目录。该检出须在 `src/trading_execution/transport.py` 中提供 `CodexMarketTransport`。[Robinhood 配置与数据约定](docs/ROBINHOOD.md)
-- **Alpaca** 可通过 `--news alpaca` 在使用 Robinhood K 线时额外提供股票新闻流。独立命令 `poll-alpaca` 可显式选用 Alpaca 的一分钟 K 线。两种用法均需设置 `APCA_API_KEY_ID`、`APCA_API_SECRET_KEY`，并拥有适用的数据权限。一分钟 K 线轮询支持 `--feed sip` 或 `--feed iex`。Robinhood 请求失败时，工具会显示错误并保留所选 K 线来源。
-- **本地历史数据** 可按标准 JSONL 或 CSV 格式交给 `replay` 回放，也可用 `swing --input` 从文件进行一次日线扫描。使用 K 线收盘时间戳。如果输入采用开盘时间戳，可向 `replay` 传入显式转换参数。[数据包规范](docs/PACKET_SCHEMA.md)
-
-在终端中将 `RH_INFRA` 设置为 Robinhood trading infra 检出的根目录。交互向导可配置实时轮询和日线扫描。
-
-```sh
-python -m pa_lens wizard
+```mermaid
+flowchart TD
+    market["Robinhood MCP · K 线、指标、报价与盘口"] --> journal
+    news["Alpaca · 可选的美股新闻"] --> journal
+    plan["交易者 · 计划与人工记录的成交"] --> journal
+    journal["SQLite 日志 · 带时间戳的证据与计划版本"] --> rules
+    rules["每份交易计划的价格行为与风险规则"] --> view
+    rules --> packet["结构化 JSON · 可用证据与允许的候选动作"]
+    packet --> jev["可选的 Jev 复核"]
+    jev --> validate["校验选择、证据与计划版本"]
+    validate --> view["仪表板 · 规则结果、模型状态与证据出处"]
+    view --> trader["交易者复核并操作"]
 ```
 
-也可以直接执行两轮轮询，并沿用本地仪表板令牌。
+线程共享行情快照，各自使用计划规定的判断周期。一笔波段仓可以按日线收盘检查建仓理由，同时用五分钟收盘监测保护位。在线启用 Jev 时，需要明确授权可发送的线程和数据来源。如果模型不可用、结果过期或校验失败，仍可查看规则判断。[线程评估说明](docs/THREAD_EVALUATION.md)
+
+## 接入实盘数据
+
+美股和 ETF 的默认价格来源是 Robinhood MCP。在线读取需要可运行的 `codex`、已授权的 Robinhood MCP 连接，以及包含 `src/trading_execution/transport.py` 和 `CodexMarketTransport` 的兼容本地适配器。将 `RH_INFRA` 设为适配器仓库路径，在上面准备好的环境中运行以下命令，可轮询两次并打开本地仪表板服务。
 
 ```sh
 python -m pa_lens poll-robinhood --infra-root "$RH_INFRA" \
   --symbols SPY --interval 5minute --bounds regular --count 2 \
-  --output text --db local_data/spy-live.sqlite3 --serve-port 8080
+  --quotes --level2 --output text --db local_data/spy-live.sqlite3 --serve-port 8080
 ```
 
-轮询期间可打开[实时仪表板](http://127.0.0.1:8080/?lang=en)。用 `--serve-port` 在采集进程内启动仪表板，使两者共享同一数据库和写入进程。仪表板令牌至少需要 16 个字符。请将令牌、供应商密钥、私有输入与数据库保存在版本控制之外。[终端与向导指南](docs/TERMINAL_MONITOR.md)
+- **仪表板与日线扫描。** 在轮询运行期间打开本地页面。如需交互式配置或日线波段扫描，运行 `python -m pa_lens wizard`。[实时仪表板](http://127.0.0.1:8080/?lang=zh-CN) · [终端指南](docs/TERMINAL_MONITOR.md)
+- **新闻。** 在命令中加入 `--news alpaca`，并设置拥有新闻访问权限的 `APCA_API_KEY_ID` 和 `APCA_API_SECRET_KEY`。价格数据继续由 Robinhood 提供。[供应商配置](docs/ROBINHOOD.md)
+- **交易线程与 Jev。** 用 `python -m pa_lens thread-import EVENTS.jsonl --db JOURNAL.sqlite3` 导入人工记录的操作。要启用在线 Jev 复核，设置 `JEV_PROVIDER=typesafe` 和 `JEV_API_KEY`，并在轮询命令中用 `--thread-jev THREAD_ID` 和 `--thread-jev-source SOURCE` 逐项指定允许发送的线程和来源。[交易记录示例](examples/pa/synthetic_thread_ledger.jsonl) · [模型配置](docs/ROBINHOOD.md#optional-jev-decisions)
 
-## 可选的 Jev 复核
+## 评估方法
 
-Jev 是 TypeSafe 提供的模型复核功能。启用时，在服务端环境中设置 `JEV_PROVIDER=typesafe` 和 TypeSafe 签发的 `JEV_API_KEY`。可选的 `JEV_MODEL` 默认为 `jev-latest`。使用 `poll-robinhood --jev` 启用实时行情复核。使用 `serve --replay-session YYYY-MM-DD --jev` 重新计算历史判断，系统会另行记录重算时间。
-
-对实时交易线程启用 Jev 时，分别通过 `--thread-jev THREAD_ID` 和 `--thread-jev-source SOURCE` 指定确切的线程和允许使用的证据来源。这些选项授权向 TypeSafe 发送符合条件的上下文。关闭 Jev 或服务不可用时，内置规则仍可运行。[Jev 配置](docs/ROBINHOOD.md#optional-jev-decisions)
-
-## 导入与评估自己的计划
-
-使用 `python -m pa_lens` 的 `thread-import EVENTS.jsonl --db JOURNAL.sqlite3` 命令导入人工记录的操作。为人工事件填写实际生效时间 `effective_at`，由数据库记录接收时间。回放时，迟录的操作从接收时点起可见。[操作台账示例](examples/pa/synthetic_thread_ledger.jsonl)
-
-使用 `benchmark-replay` 比较计入交易成本的价格基准与已有的归档判断，使用 `evaluate-thread-decisions` 将已保存的判断与冻结后的盲评标签进行比较。[离线评估指南](docs/THREAD_EVALUATION.md)
-
-## 测试与许可证
+下面的命令会运行测试、检查知识库，并用仓库自带样本运行含交易成本的基准比较。
 
 ```sh
 python -m unittest discover -s tests -v
+python knowledge/kb.py validate
+python -m pa_lens benchmark-replay examples/pa/synthetic_double_bottom.jsonl \
+  --start 2026-11-17T14:30:00Z --end 2026-11-17T14:44:00Z --cost-bps 10
 ```
 
-测试使用本地数据和模拟的供应商调用。PA Agent 是一款辅助决策的研究工具。交易前请独立核实行情数据和交易判断。
+比较策略表现时，应使用更长的行情序列并为指标保留预热窗口。基准包括持有现金、买入并持有、EMA 均线、唐奇安通道、MACD 和 RSI，另有相同交易次数限制下的事后收益上界。评估包含新闻和 Jev 的路径时，还需要提供同一窗口已归档的线程决策。仓库里的短样本用于复现回放机制。[基准计算方法](docs/THREAD_EVALUATION.md) · [价格行为知识库](knowledge/README.md)
 
-PA Agent 基于 roan-maverick 的 AI Agent Lens 开发，并在 MIT 许可证中保留上游版权声明。[AI Agent Lens](https://github.com/roan-maverick/tradingview-indicator-for-ai-agents) · [MIT 许可证](LICENSE)
+## 许可证
+
+PA Agent 基于 roan-maverick 的 AI Agent Lens 开发，并保留上游 MIT 版权声明。[MIT 许可证](LICENSE) · [上游项目](https://github.com/roan-maverick/tradingview-indicator-for-ai-agents)
