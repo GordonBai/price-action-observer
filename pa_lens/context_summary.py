@@ -4,7 +4,7 @@ import copy
 from datetime import timedelta
 import math
 
-from .core import parse_time
+from .core import Bar, Config, Engine, parse_time
 from .timeframes import NY, calendar, consecutive_daily
 
 
@@ -126,6 +126,9 @@ def _setup(event, root, prior):
         stage=stage, levels={**prior.get('levels', {}), **_setup_levels(event)},
         explanation=event.get('explanation', ''),
     )
+    for key in ('context', 'volatility_regime'):
+        if event.get(key):
+            out[key] = event[key]
     if isinstance(early, Mapping):
         out['early_entry_scenario'] = copy.deepcopy(dict(early))
     if _finite(event.get('breakout_bar_stop')) is not None:
@@ -318,12 +321,6 @@ def _htf_levels_and_ema(bars, htf_stream, reference_atr):
     if current_close is None:
         return None, []
     htf_bars = list(htf_stream.get('bars') or ())
-    had_htf_bars = bool(htf_bars)
-    latest_dt = parse_time(bars[-1]['time'])
-    if htf_bars:
-        htf_bars = [b for b in htf_bars if parse_time(b['time']) <= latest_dt]
-    if had_htf_bars and not htf_bars:
-        return None, []
     htf_state = htf_stream.get('state') or {}
     htf_native = htf_stream.get('native_interpretation') or {}
     if not htf_bars and not htf_state:
@@ -409,12 +406,26 @@ def _htf_alignment(bars, engine_state, htf_stream, reference_atr, live_setups):
     if htf_stream is None:
         return None
     htf_bars = list(htf_stream.get('bars') or ())
-    had_htf_bars = bool(htf_bars)
-    if bars and htf_bars:
-        latest_dt = parse_time(bars[-1]['time'])
-        htf_bars = [b for b in htf_bars if parse_time(b['time']) <= latest_dt]
-    all_htf_future = had_htf_bars and not htf_bars
-    htf_state = {} if all_htf_future else (htf_stream.get('state') or {})
+    latest_dt = parse_time(bars[-1]['time']) if bars else None
+    htf_state = htf_stream.get('state') or {}
+    state_time = htf_stream.get('last_bar_close') or (htf_state.get('last_bar') or {}).get('time')
+    causal_bars = [b for b in htf_bars if latest_dt and parse_time(b['time']) <= latest_dt]
+    if (len(causal_bars) != len(htf_bars) or latest_dt is None
+            or (state_time and parse_time(state_time) > latest_dt)):
+        # Summary, native values and levels belong to the later snapshot.
+        # Rebuild only from closed bars available to this caller.
+        config = htf_state.get('config') or {}
+        engine = Engine(Config(**config))
+        for bar in causal_bars:
+            engine.update(Bar.from_dict(bar))
+        htf_bars = causal_bars
+        htf_stream = {
+            'source': htf_stream.get('source'), 'htf_source': htf_stream.get('htf_source'),
+            'timeframe': htf_stream.get('timeframe'), 'bars': causal_bars,
+            'state': engine.snapshot(), 'freshness': None,
+            'readiness': 'WARMUP' if len(engine.bars) < engine.config.min_history else None,
+        }
+    htf_state = htf_stream.get('state') or {}
     if not htf_bars and not htf_state:
         htf_context = 'warmup'
         htf_mc = {}
@@ -437,8 +448,7 @@ def _htf_alignment(bars, engine_state, htf_stream, reference_atr, live_setups):
         htf_ema20_relation = 'UNAVAILABLE'
 
     unavailable = (
-        all_htf_future
-        or (not htf_bars and not htf_state)
+        (not htf_bars and not htf_state)
         or htf_context in (None, 'warmup', 'unavailable')
         or htf_readiness in ('TRANSPORT_ERROR', 'NO_USABLE_BARS', 'WARMUP')
         or htf_freshness == 'FUTURE'
@@ -537,6 +547,10 @@ def _resolve_edge_baseline(edge_baseline, family, status, direction, context, vo
             except TypeError:
                 continue
     elif isinstance(edge_baseline, Mapping):
+        if edge_baseline.get('schema') == 'pa-lens/audit-edge-v1':
+            edge_baseline = edge_baseline.get('conditional_edge')
+            if not isinstance(edge_baseline, Mapping):
+                return None
         if edge_baseline.get('schema') == 'pa-lens/conditional-edge-v1' or 'groups' in edge_baseline:
             try:
                 from . import audit as _audit
@@ -728,7 +742,8 @@ def _evaluate_live_setups(
                 }
 
         empirical = _resolve_edge_baseline(
-            edge_baseline, setup['family'], setup['status'], direction, context, volatility_regime,
+            edge_baseline, setup['family'], setup['status'], direction,
+            setup.get('context', context), setup.get('volatility_regime', volatility_regime),
         )
         rr_warning = setup.get('rr_warning')
         if rr_warning is None and planned_rr is not None and planned_rr < 1.0:

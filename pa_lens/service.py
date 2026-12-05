@@ -574,7 +574,7 @@ class Journal:
             'data_quality': chosen['data_quality'],
         }
 
-    def snapshot(self, now=None, *, focus_bars=None, include_native_context=True):
+    def snapshot(self, now=None, *, focus_bars=None, include_native_context=True, edge_baseline=None):
         now = now or datetime.now(timezone.utc)
         with self.lock:
             result = []
@@ -620,7 +620,7 @@ class Journal:
                 summary = summarize_stream(
                     item['bars'], item['events'], item['state'], item['native_interpretation'],
                     focus_bars=focus_bars, target_parents=item['target_parents'],
-                    htf_stream=htf_stream, quote_telemetry=item['quote_telemetry'], edge_baseline=None,
+                    htf_stream=htf_stream, quote_telemetry=item['quote_telemetry'], edge_baseline=edge_baseline,
                 )
                 result.append(dict(
                     native_interpretation=item['native_interpretation'], data_quality=item['data_quality'],

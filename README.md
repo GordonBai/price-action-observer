@@ -18,7 +18,7 @@ A read-only **Robinhood MCP market observer**, extended from [AI Agent Lens](htt
 - **Native-first context:** matching Robinhood indicators for the current closed bar, with explicit availability and provenance.
 - **Price structures:** double tops/bottoms, neckline confirmation, measured moves, inside/outside bars, breakout observations and documented heuristic lifecycle rules.
 - **Replay and inspection:** causal event tape, restartable SQLite journals, chart hover and historical event focus.
-- **44 source-grounded knowledge cards**, not 44 fully implemented detectors. No invented win probabilities: `probability=null`.
+- **56 source-grounded knowledge cards**, not 56 fully implemented detectors. No invented win probabilities: `probability=null`.
 
 This is not an order executor, a complete Brooks-course implementation, or a verified profitable strategy. The code allowlist contains only equity history, quotes and technical-indicator reads. No account/order tools, credential copying or automatic alternate data source. Upstream Pine and MIT notices are preserved; see the [original README](docs/UPSTREAM_README.md), [research audit](docs/research/source_audit.md) and [coverage matrix](docs/COVERAGE.md).
 

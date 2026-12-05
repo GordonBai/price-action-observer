@@ -468,6 +468,32 @@ class StreamSummaryTests(unittest.TestCase):
         warmup = summarize_stream(tape[:2], [], {'context': 'warmup', 'bars_in_segment': 2})
         self.assertEqual(warmup['decision_brief']['stance'], 'OBSERVATION_ONLY')
 
+    def test_later_htf_snapshot_cannot_change_prefix_levels_or_direction(self):
+        from pa_lens.core import Bar, Engine
+
+        tape = bars(24)
+        higher = bars(25)
+        for i, bar in enumerate(higher):
+            bar.update(open=90+i, high=92+i, low=89+i, close=91+i)
+        engine = Engine()
+        for bar in higher[:-1]:
+            engine.update(Bar.from_dict(bar))
+        prefix = {'timeframe': 'D', 'source': 'test', 'bars': higher[:-1], 'state': engine.snapshot()}
+        local = {'context': 'trend_up'}
+        expected = summarize_stream(tape, [], local, htf_stream=prefix)['htf_alignment']
+        later = dict(prefix, bars=higher, state={'context': 'trend_down'},
+                     native_interpretation={'ema20': {'status': 'AVAILABLE_SOURCE_UNKNOWN', 'value': 900}},
+                     key_levels=[{'label': 'future pivot', 'price': 100}])
+        actual = summarize_stream(tape, [], local, htf_stream=later)['htf_alignment']
+        for key in ('alignment', 'htf_context', 'htf_ema20_value', 'htf_levels_near_price'):
+            self.assertEqual(actual[key], expected[key], key)
+        self.assertEqual(actual['alignment'], 'ALIGNED')
+        state_only = dict(prefix, bars=[], state={'context': 'trend_down', 'last_bar': higher[-1]})
+        stale = summarize_stream(tape, [], local, htf_stream=state_only)['htf_alignment']
+        self.assertEqual(stale['alignment'], 'UNAVAILABLE')
+        self.assertIsNone(stale['htf_ema20_value'])
+
+
     def test_copilot_engine_extensions_context_aggregates_and_causal_htf(self):
         tape = bars(22)
         spike = event(

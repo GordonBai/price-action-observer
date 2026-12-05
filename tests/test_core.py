@@ -289,6 +289,28 @@ class CausalUpgradeTests(unittest.TestCase):
         self.assertEqual(mconf['rr_warning'],'NEGATIVE_EX_ANTE_RR')
         self.assertAlmostEqual(mconf['breakout_bar_stop'],mirror[-1].high+em.config.tick,places=6)
 
+    def test_overshot_targets_keep_directional_reward(self):
+        lows = [12, 11, 10, 11, 12, 11, 10.1, 11, 12, 13]
+        bottoms = bars_from_lows(lows)
+        bottoms[-1] = replace(bottoms[-1], high=20, close=19)
+        ranges = bars_from_lows([10] * 21)
+        ranges[-1] = replace(ranges[-1], high=20, close=19)
+        for tape, family in [(bottoms, 'double_bottom'), (ranges, 'range_breakout')]:
+            for mirror in (False, True):
+                engine = Engine()
+                events = []
+                for bar in tape:
+                    if mirror:
+                        bar = replace(bar, open=30-bar.open, close=30-bar.close,
+                                      high=30-bar.low, low=30-bar.high)
+                    events.extend(engine.update(bar))
+                expected = 'double_top' if mirror and family == 'double_bottom' else family
+                setup = next(e for e in events if e['family'] == expected and e['status'] == 'confirmed')
+                self.assertLess(setup['ex_ante_rr'], 0)
+                self.assertEqual(setup['rr_warning'], 'NEGATIVE_EX_ANTE_RR')
+                if family == 'double_bottom':
+                    self.assertLess(setup['breakout_bar_rr'], 0)
+
     def test_range_breakout_rvol_and_ex_ante_rr_prefix_invariant(self):
         start=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
         bs=[Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),10.0,11.0,9.0,10.0+(i%3)*0.1,volume=100) for i in range(20)]

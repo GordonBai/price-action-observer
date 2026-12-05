@@ -1,5 +1,6 @@
 import json
 from contextlib import closing
+from dataclasses import asdict
 import tempfile
 import shutil
 import subprocess
@@ -183,6 +184,29 @@ class JournalTests(unittest.TestCase):
         self.assertFalse(monday_late['ready'])
         self.assertEqual(self.journal.streams[('SOXL', 'D', 'test')]['bars'].maxlen, 300)
         self.assertEqual(self.journal.streams[('SOXL', 'D', 'test')]['events'].maxlen, 500)
+
+    def test_audit_edge_payload_reaches_journal_decision_brief(self):
+        from pa_lens.audit import audit_bars, summarize_conditional_edge
+        from pa_lens.replay import load_bars
+
+        fixture = Path(__file__).resolve().parents[1] / 'examples/pa/synthetic_double_bottom.jsonl'
+        bars = load_bars(fixture)
+        rows = audit_bars(bars)['events']
+        baseline = {'schema': 'pa-lens/audit-edge-v1',
+                    'conditional_edge': summarize_conditional_edge(rows)}
+        confirmation = next(row['event'] for row in rows if row['event']['family'] == 'double_bottom'
+                            and row['event']['status'] == 'confirmed')
+        for bar in bars:
+            self.journal.ingest(asdict(bar))
+            if bar.time == confirmation['observed_at']:
+                break
+        summary = self.journal.snapshot(edge_baseline=baseline)['streams'][0]['summary']
+        setup = next(s for s in summary['decision_brief']['setups_evaluated'] if s['family'] == 'double_bottom')
+        historical = setup['empirical_baseline']
+        self.assertGreaterEqual(historical['n'], 1)
+        self.assertEqual(historical['context'], confirmation['context'])
+        self.assertEqual(historical['volatility_regime'], confirmation['volatility_regime'])
+        self.assertIsNone(historical['probability'])
 
     def test_htf_stream_lookup_prefers_compatible_daily_and_clamps_future(self):
         from pa_lens.timeframes import calendar, daily_close

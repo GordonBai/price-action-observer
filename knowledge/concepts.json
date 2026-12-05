@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-04",
+  "updated_at": "2026-12-05",
   "scope": "Curated research subset, not exhaustive and not detector coverage.",
   "sources": [
     {
@@ -417,13 +417,13 @@
         "market-cycle"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/core.py",
             "symbols": "Engine.update",
-            "sha256": "9343309f452d9ce1ad66153326be9be2d601bade829a7a66c47958a50ef5842b"
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
           }
         ],
         "limits": "Strict DB/DT and range-breakout events carry context/trigger/stop; not a general Brooks setup model.",
@@ -484,16 +484,16 @@
         "failed-failure"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/core.py",
-            "symbols": "Engine._context",
-            "sha256": "9343309f452d9ce1ad66153326be9be2d601bade829a7a66c47958a50ef5842b"
+            "symbols": "Engine._context; Engine._market_cycle",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
           }
         ],
-        "limits": "20-bar directional efficiency >0.55 is a coarse heuristic, not the full cycle.",
+        "limits": "The rolling close path, ATR displacement, EMA slope and range overlap support directional, broad-channel, transition and tight-range labels. Thresholds are project heuristics.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -562,13 +562,13 @@
         "measured-move"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/core.py",
             "symbols": "Engine.update",
-            "sha256": "9343309f452d9ce1ad66153326be9be2d601bade829a7a66c47958a50ef5842b"
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
           }
         ],
         "limits": "Strict delayed-pivot, tolerance/rebound and neckline-close variant only; not all Brooks DB flags/tests.",
@@ -630,13 +630,13 @@
         "major-trend-reversal"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/core.py",
             "symbols": "Engine.update",
-            "sha256": "9343309f452d9ce1ad66153326be9be2d601bade829a7a66c47958a50ef5842b"
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
           }
         ],
         "limits": "Mirror strict DB heuristic; not full Brooks double-top coverage.",
@@ -704,13 +704,13 @@
         "double-bottom"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/core.py",
             "symbols": "Engine.update; project_equal_leg",
-            "sha256": "9343309f452d9ce1ad66153326be9be2d601bade829a7a66c47958a50ef5842b"
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
           }
         ],
         "limits": "Range/DB height projections and manual AB=CD helper only; no automatic gap-MM or anchor hierarchy.",
@@ -768,13 +768,13 @@
         "gap-open"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Separate adjacent open/body/micro-gap and EMA-gap observations; no full gap role taxonomy.",
@@ -830,13 +830,13 @@
         "body-gap"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Three-bar nonoverlap with directional middle body; strict subset.",
@@ -891,13 +891,13 @@
         "gap-taxonomy"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Adjacent candle bodies strictly nonoverlap; not every Brooks body-gap variant.",
@@ -952,16 +952,21 @@
         "buying-pressure"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
+          },
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine.update",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
           }
         ],
-        "limits": "Adjacent open versus prior close only; no opening-session regime model.",
+        "limits": "Adjacent open/close gaps are recorded within a segment. Across an intraday date change the engine also measures the gap from the previous observed close in previous-segment ATR units. Missing coverage can separate those observations from the official open and close.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -1013,13 +1018,13 @@
         "measured-move"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Frozen range level, space-preserving or touch/reclaim observations; no guaranteed support.",
@@ -1077,13 +1082,13 @@
         "buying-pressure"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Range >=2x prior ten-bar mean and body >=65%; contextual role unknown.",
@@ -1210,13 +1215,13 @@
         "surprise-bar"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Surprise in same directional context is candidate only; no exhaustive climax taxonomy.",
@@ -1286,16 +1291,16 @@
         "micro-channel"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/structures.py",
-            "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "symbols": "StructureDetector._tight",
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
-        "limits": "Eight-close directional/limited-adverse-move proxy; not all tight channels or cost-aware tradability.",
+        "limits": "An eight-bar candidate requires directional closes, net ATR displacement and bounded adverse excursions in closes and full bar ranges.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -1349,13 +1354,13 @@
         "surprise-bar"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Trend-bar body/close location only; no hidden participant identification.",
@@ -1418,13 +1423,13 @@
         "failed-failure"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/structures.py",
             "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
         "limits": "Actual New York open coverage required; first-five-minute directional range and later opposite close. Candidate/invalidation only, not gap-down course variants.",
@@ -1493,13 +1498,13 @@
         "actual-risk"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/replay.py",
             "symbols": "evaluate",
-            "sha256": "a8a7798904904e0417473526dfb1be08d6c681342af8d894af9e1ad4136c9bc9"
+            "sha256": "d41a4cf98ad1b3d14a90d9cd94d1a1a5a7c6784abf8fc8530cefb505c2a16654"
           }
         ],
         "limits": "Paper trigger/stop/target handling for existing events, not broker execution or all structural stop policies.",
@@ -1620,13 +1625,13 @@
         "parabolic-wedge"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/structures.py",
             "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
         "limits": "Trend-line break, later retest and local reverse close evidence only; all MTR development stages remain candidates, not complete MTR confirmation.",
@@ -1686,13 +1691,13 @@
         "opening-reversal"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/structures.py",
             "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
         "limits": "Frozen ten-bar range breakout, failed close back inside, then restored close beyond same boundary; fifteen-bar expiry.",
@@ -1763,13 +1768,13 @@
         "double-top"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/advanced.py",
             "symbols": "AdvancedDetector._attempts",
-            "sha256": "05043435dd73e6ea9f54fbf3ea5a18ece904055829bd6888fd1f310834bd2742"
+            "sha256": "6c6ad8311a6f0a24459e50541692a0e977f9994d5fe19a5a5ffa4fea8e221705"
           }
         ],
         "limits": "H1/H2/L1/L2 strict attempt approximation; reference-crossing attempts counted before reset. Outside bars skipped; not complete Brooks H1-H4.",
@@ -2023,13 +2028,13 @@
         "signal-entry-stop"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Explicit body fraction, close position and wick ratios; doji/trend/reversal observations.",
@@ -2086,13 +2091,13 @@
         "market-cycle"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/structures.py",
             "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
         "limits": "First two hours with successive intraday-high and intraday-low rejections on separate bars; neutral candidate only.",
@@ -2148,13 +2153,13 @@
         "surprise-bar"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/structures.py",
             "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
         "limits": "Microgap held/filled/expired development only; neither held nor filled is a definitive measuring/exhaustion classification.",
@@ -2196,7 +2201,7 @@
         "条件胜率、净收益与尾部损失需独立统计。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial_engineering_approximation",
       "sources": [
         {
           "source_id": "brooks-37ab-sample",
@@ -2210,10 +2215,16 @@
         "signal-entry-stop"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "New research concept only; no dedicated implementation. Existing range/attempt observations must not be represented as this full concept.",
+        "audited_at": "2026-12-05",
+        "status": "partial_engineering_approximation",
+        "files": [
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine.update",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
+          }
+        ],
+        "limits": "DB/DT candidates can carry an earlier trigger scenario. Confirmations compare structural and breakout-bar stops against the frozen measured target. The geometry estimates reward and risk without estimating fill probability.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -2267,13 +2278,13 @@
         "trend-channel-lines"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "EMA20 separation/first return and frozen breakout tests only; no general level discovery.",
@@ -2330,18 +2341,18 @@
         "multi-timeframe"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/core.py",
             "symbols": "Engine.update",
-            "sha256": "9343309f452d9ce1ad66153326be9be2d601bade829a7a66c47958a50ef5842b"
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
           },
           {
             "path": "pa_lens/advanced.py",
-            "symbols": "AdvancedDetector._wedge and lifecycle",
-            "sha256": "05043435dd73e6ea9f54fbf3ea5a18ece904055829bd6888fd1f310834bd2742"
+            "symbols": "AdvancedDetector._wedge; AdvancedDetector._wedge_lifecycle",
+            "sha256": "6c6ad8311a6f0a24459e50541692a0e977f9994d5fe19a5a5ffa4fea8e221705"
           }
         ],
         "limits": "Delayed strict pivots, DB/DT and generic three-push local lifecycle; not parabolic acceleration or complete MTR.",
@@ -2384,7 +2395,7 @@
         "置信方向如何作可检验标注。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "experimental_observation_only",
       "sources": [
         {
           "source_id": "brooks-12a",
@@ -2397,10 +2408,16 @@
         "multi-timeframe"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No dedicated source-faithful detector audited for this concept. Existing context/pivot/range features are not full implementation.",
+        "audited_at": "2026-12-05",
+        "status": "experimental_observation_only",
+        "files": [
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine._market_cycle",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
+          }
+        ],
+        "limits": "The current closed-bar phase and EMA evidence yield a bull, bear or neutral lean. Persistence and discretionary flip confirmation remain open.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -2452,13 +2469,13 @@
         "surprise-bar"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Ten-bar frozen range breakout and next-bar directional follow-through/failure; independent of legacy 20-bar MM.",
@@ -2515,13 +2532,13 @@
         "second-entry"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Breakout test and high/low attempt episodes only; no generic flag detector.",
@@ -2580,13 +2597,13 @@
         "buying-pressure"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Strict directional higher highs/lows or lower highs/lows plus non-opposing closes; excludes compressing inside bars; not all microchannels.",
@@ -2642,13 +2659,13 @@
         "opening-breakout-mode"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Strict inside/outside ii/ioi with neutral candidate state; equal edges excluded.",
@@ -2703,13 +2720,13 @@
         "failed-failure"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/structures.py",
             "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
         "limits": "Ten-bar directional proxy followed by five-bar compact consolidation; continuation/failure stages remain candidates; trend maturity and complete variants not established.",
@@ -2766,16 +2783,21 @@
         "swing-structure"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/structures.py",
-            "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "symbols": "StructureDetector._higher_timeframe",
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
+          },
+          {
+            "path": "pa_lens/context_summary.py",
+            "symbols": "_htf_alignment; _htf_levels_and_ema",
+            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
           }
         ],
-        "limits": "Complete RTH-aligned five one-minute bars aggregated to five-minute OHLCV; no incomplete window, higher-timeframe semantic detector or conflict policy.",
+        "limits": "The detector aggregates complete aligned five-minute windows. The journal compares eligible local and higher-timeframe streams for directional agreement and nearby reference levels.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -2828,13 +2850,13 @@
         "tight-channel"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/structures.py",
             "symbols": "StructureDetector.update",
-            "sha256": "00218d44f6b5b4f20bcd582b9ed9dbdc5675a464ab508ed8b670a68cb14987d4"
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
           }
         ],
         "limits": "Frozen two confirmed-pivot trend line plus break/retest observations; no automatic parallel channel or optimal discretionary line selection.",
@@ -2891,13 +2913,13 @@
         "trader-equation"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Eight-bar overlap/width heuristic; barbwire additionally needs doji; no exhaustive range taxonomy.",
@@ -2954,13 +2976,13 @@
         "session-and-liquidity-context"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "partial_engineering_approximation",
         "files": [
           {
             "path": "pa_lens/replay.py",
             "symbols": "evaluate",
-            "sha256": "a8a7798904904e0417473526dfb1be08d6c681342af8d894af9e1ad4136c9bc9"
+            "sha256": "d41a4cf98ad1b3d14a90d9cd94d1a1a5a7c6784abf8fc8530cefb505c2a16654"
           }
         ],
         "limits": "Paper evaluate models conservative trigger/fill scenarios for existing events; no actual order routing, queue or broker-specific trigger model.",
@@ -3060,7 +3082,7 @@
         "交易所auction、停牌、LULD和当前券商时段规则尚未逐项核验。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "experimental_observation_only",
       "sources": [
         {
           "source_id": "sec-extended-hours",
@@ -3073,10 +3095,21 @@
         "order-trigger-vs-fill"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No dedicated complete implementation audited. Research addition does not enable trading or alter pattern rules.",
+        "audited_at": "2026-12-05",
+        "status": "experimental_observation_only",
+        "files": [
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine.update",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
+          },
+          {
+            "path": "pa_lens/context_summary.py",
+            "symbols": "_evaluate_live_setups",
+            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+          }
+        ],
+        "limits": "The engine records a gap in prior-segment ATR units and the brief compares quoted spread with target distance when quotes are available. These measures do not establish auction liquidity or executable size.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -3130,13 +3163,13 @@
         "scale-in-and-exit-policy"
       ],
       "code_mapping": {
-        "audited_at": "2026-11-18",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/observations.py",
             "symbols": "ObservationDetector.update",
-            "sha256": "298a3b55c5beca7467ca08e7aa6165c73453a11c28546e93b825616489c8e068"
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
           }
         ],
         "limits": "Close returning inside frozen breakout level records premise failure; no position-management action.",
@@ -3285,13 +3318,13 @@
         "bar-counting-h1-h4"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
+        "audited_at": "2026-12-05",
         "status": "experimental_candidate_only",
         "files": [
           {
             "path": "pa_lens/advanced.py",
             "symbols": "AdvancedDetector._wedge; AdvancedDetector._wedge_lifecycle",
-            "sha256": "05043435dd73e6ea9f54fbf3ea5a18ece904055829bd6888fd1f310834bd2742"
+            "sha256": "6c6ad8311a6f0a24459e50541692a0e977f9994d5fe19a5a5ffa4fea8e221705"
           }
         ],
         "limits": "Five-pivot alternating three-push candidate (three_push_wedge) and counter-swing break lifecycle only; does not require geometric line convergence, separate wedge flag vs wedge reversal, or implement parabolic acceleration (parabolic-wedge).",
@@ -3344,7 +3377,7 @@
         "脉冲后首次回调多深仍属有效通道延续、多深构成突破失败的跨周期阈值。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "experimental_candidate_only",
       "sources": [
         {
           "source_id": "brooks-glossary-selected",
@@ -3375,10 +3408,16 @@
         "pullback-flag"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No compound spike-to-channel progression lifecycle in audited code; Engine._context (20-bar efficiency) and StructureDetector._tight track isolated context and tight-channel subsets only.",
+        "audited_at": "2026-12-05",
+        "status": "experimental_candidate_only",
+        "files": [
+          {
+            "path": "pa_lens/structures.py",
+            "symbols": "StructureDetector._spike_and_channel",
+            "sha256": "1c213002413c5e6ea5eb3eb051b30a6ad9599361c74784956383a5506fdde2cb"
+          }
+        ],
+        "limits": "A 3–5 bar impulse followed by slower overlapping movement can emit a candidate. The rule covers a short closed-bar window and leaves later cycle transitions unresolved.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -3430,7 +3469,7 @@
         "宽通道内逆势高抛低吸相比纯顺势回调策略在扣费与滑点后的净期望差异。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "experimental_observation_only",
       "sources": [
         {
           "source_id": "brooks-china-1",
@@ -3461,10 +3500,16 @@
         "spike-and-channel"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "Broad channels are explicitly unimplemented (listed incomplete in docs/COVERAGE.md); Engine._context groups low-efficiency segments as range_or_transition without broad-channel boundaries or stair swings.",
+        "audited_at": "2026-12-05",
+        "status": "experimental_observation_only",
+        "files": [
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine._market_cycle",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
+          }
+        ],
+        "limits": "The market-cycle output labels directional broad-channel phases using displacement, efficiency and EMA slope. Channel boundaries and individual stair swings require separate interpretation.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -3679,7 +3724,7 @@
         "何时应保持“方向不确定/非Always In状态”而非强行二分为AIL或AIS。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "experimental_observation_only",
       "sources": [
         {
           "source_id": "brooks-glossary-selected",
@@ -3705,10 +3750,16 @@
         "breakout-follow-through"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No Always-In state persistence or flip-evidence detector implemented; Engine._context 20-bar efficiency and StructureDetector mtr_development do not model AIL/AIS persistence or flips.",
+        "audited_at": "2026-12-05",
+        "status": "experimental_observation_only",
+        "files": [
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine._market_cycle",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
+          }
+        ],
+        "limits": "The engine recomputes a directional lean at each close. It has no persistent flip state or dedicated flip-confirmation event.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -3762,7 +3813,7 @@
         "区间中部禁止新开仓与已有边缘头寸在中部兑现剥头皮利润在系统状态机中如何严格分离。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial_engineering_approximation",
       "sources": [
         {
           "source_id": "brooks-ranges",
@@ -3788,10 +3839,21 @@
         "second-leg-trap"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No trading-range thirds (top/middle/bottom) location classifier or BLSHS filter implemented; Engine.update and ObservationDetector.update only track frozen 10/20-bar range bounds and breakouts.",
+        "audited_at": "2026-12-05",
+        "status": "partial_engineering_approximation",
+        "files": [
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine._market_cycle",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
+          },
+          {
+            "path": "pa_lens/context_summary.py",
+            "symbols": "_build_decision_brief",
+            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+          }
+        ],
+        "limits": "The rolling 20-bar range has bottom, middle and top thirds. The decision brief identifies middle-third friction in a limit-order environment. Limit entries and fills require separate evaluation.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -3843,7 +3905,7 @@
         "限价单逆势剥头皮及加仓在美股与ETF点差、手续费及跳空条件下的真实尾部回撤分布。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial_engineering_approximation",
       "sources": [
         {
           "source_id": "brooks-stop-orders",
@@ -3874,10 +3936,16 @@
         "tight-trading-range"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No stop-order vs limit-order regime classifier or limit-fade entry simulator implemented; legacy pa_lens/replay.py evaluate models only hypothetical long-only stop-trigger entries.",
+        "audited_at": "2026-12-05",
+        "status": "partial_engineering_approximation",
+        "files": [
+          {
+            "path": "pa_lens/core.py",
+            "symbols": "Engine._market_cycle",
+            "sha256": "6f758d7d34afb29c8470560afcd24015dd13da6d72f2265c428beb575d9f2c1a"
+          }
+        ],
+        "limits": "The engine distinguishes stop-favored, limit-favored and chop conditions. These labels describe the environment. Queue position and passive-order fills are unmodeled.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -3970,13 +4038,13 @@
         "breakout-test"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
+        "audited_at": "2026-12-05",
         "status": "experimental_observation_only",
         "files": [
           {
             "path": "pa_lens/context_summary.py",
             "symbols": "_level_candidates; _key_levels",
-            "sha256": "71fda569e0ee7e068656d3311a84057b70a3f7a78fc96cd53efdb4066261b435"
+            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
           }
         ],
         "limits": "Enumerates candidate structural/native reference levels (SwHi/SwLo, PDH/PDL, 20B Hi/Lo, MM, EMA20/VWAP/Pivots) and close-to-level ATR distances only; does not detect buy/sell vacuum acceleration, magnet pull, or automatic reversals at magnets.",
@@ -4035,7 +4103,7 @@
         "保本推进与移动止损在含隔夜跳空与交易成本的股票/ETF样本外窗口究竟改善还是损害风险调整后净收益。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "experimental_observation_only",
       "sources": [
         {
           "source_id": "brooks-time-stops",
@@ -4071,10 +4139,21 @@
         "breakout-follow-through"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No disappointment exit, scalp-vs-swing mode switching, or trailing/breakeven stop management implemented in pa_lens (ObservationDetector only emits weak follow-through / failed_breakout; replay.py uses fixed stop/target/expiry; dynamic-stop simulation scripts under docs/reports/ are research-only).",
+        "audited_at": "2026-12-05",
+        "status": "experimental_observation_only",
+        "files": [
+          {
+            "path": "pa_lens/observations.py",
+            "symbols": "ObservationDetector.update",
+            "sha256": "7fc804069662f2d358f55b5b7385f2b7257264b03a6c0e78d4510af43df23951"
+          },
+          {
+            "path": "pa_lens/context_summary.py",
+            "symbols": "_build_decision_brief",
+            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+          }
+        ],
+        "limits": "The first two bars after a frozen breakout can emit a weak-follow-through observation. The brief explains the warning. Scalp/swing switching and trailing exits require separate rules.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },
@@ -4229,7 +4308,7 @@
         "PA突破或双底信号向不同剩余期限（DTE）、行权价虚实度及隐含波动率环境的映射规则尚待跨标的样本外检验。"
       ],
       "evidence_status": "source_reviewed_unvalidated_on_soxl",
-      "implementation_status": "not_implemented",
+      "implementation_status": "partial_engineering_approximation",
       "sources": [
         {
           "source_id": "sec-extended-hours",
@@ -4276,10 +4355,16 @@
         "scale-in-and-exit-policy"
       ],
       "code_mapping": {
-        "audited_at": "2026-12-04",
-        "status": "not_implemented",
-        "files": [],
-        "limits": "No options, LEAPS, vertical spread, or leveraged-ETF overnight actual-risk bridge implemented in pa_lens (only legacy intraday OHLC gap-stop proxy in replay.py and standalone research scripts under docs/reports/).",
+        "audited_at": "2026-12-05",
+        "status": "partial_engineering_approximation",
+        "files": [
+          {
+            "path": "pa_lens/portfolio_eval.py",
+            "symbols": "evaluate_portfolio; evaluate_option_entry; evaluate_option_roll",
+            "sha256": "049c24504b30eec7473ec2e06f14bdcccf59f34c7671e666ac1b8d0fd1c4f735"
+          }
+        ],
+        "limits": "The portfolio evaluator buffers gap risk and models option value, spreads and rolls from supplied contract data. Historical option fills, assignment and a calibrated conversion from PA evidence to trade selection remain outside this model.",
         "coverage_reference": "docs/COVERAGE.md",
         "snapshot_only": true
       },

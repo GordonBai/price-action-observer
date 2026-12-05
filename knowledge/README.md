@@ -1,6 +1,6 @@
 # Agent-friendly PA knowledge base / PA 研究知识库
 
-Start with [INDEX.md](INDEX.md). This is a curated **44-concept, 26-source research subset**, not complete Brooks coverage, verified trading advice, or a list of implemented detectors. Source review refers to work recorded by this project's research contributors. Some sources were read as full transcripts/PDF charts, others only selected or search-indexed passages. Those distinctions are preserved per source.
+Start with [INDEX.md](INDEX.md). This is a curated **56-concept, 29-source research subset**, not complete Brooks coverage, verified trading advice, or a list of implemented detectors. Source review refers to work recorded by this project's research contributors. Some sources were read as full transcripts/PDF charts, others only selected or search-indexed passages. Those distinctions are preserved per source.
 
 ## Agent retrieval workflow
 

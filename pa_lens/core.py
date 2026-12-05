@@ -358,10 +358,11 @@ class Engine:
                 height=p['anchors']['height']
                 target=neck+height if long else neck-height
                 risk=abs(trigger-stop)
-                ex_ante_rr=abs(target-trigger)/risk if risk>0 else 0.0
+                reward=target-trigger if direction=='long' else trigger-target
+                ex_ante_rr=reward/risk if risk>0 else 0.0
                 breakout_bar_stop=bar.low-c.tick if long else bar.high+c.tick
                 breakout_bar_risk=abs(trigger-breakout_bar_stop)
-                breakout_bar_rr=abs(target-trigger)/breakout_bar_risk if breakout_bar_risk>0 else 0.0
+                breakout_bar_rr=reward/breakout_bar_risk if breakout_bar_risk>0 else 0.0
                 measured_move_from_breakout=trigger+height if long else trigger-height
                 rr_warning='NEGATIVE_EX_ANTE_RR' if ex_ante_rr<1.0 else None
                 ctx=self._context()
@@ -396,7 +397,8 @@ class Engine:
                 trigger=bar.high+c.tick if direction=='long' else bar.low-c.tick
                 stop=lo-c.tick if direction=='long' else hi+c.tick
                 risk=abs(trigger-stop)
-                ex_ante_rr=abs(target-trigger)/risk if risk>0 else 0.0
+                reward=target-trigger if direction=='long' else trigger-target
+                ex_ante_rr=reward/risk if risk>0 else 0.0
                 rvol=self.local_indicators.snapshot()['rvol_20']
                 volume_confirmed=(rvol>=1.2) if rvol is not None else None
                 rr_warning='NEGATIVE_EX_ANTE_RR' if ex_ante_rr<1.0 else None
@@ -432,6 +434,10 @@ class Engine:
             if a['family'] in ('three_push_wedge','failed_failure','opening_reversal','mtr_development','final_flag_development','spike_and_channel') and a['status']=='candidate':
                 self._detector_parents[a['id']]=event['id']
                 while len(self._detector_parents)>128:self._detector_parents.pop(next(iter(self._detector_parents)))
+        if self._batch:
+            regime = self.local_indicators.snapshot()['volatility_regime'] or 'unknown'
+            for event in self._batch:
+                event['volatility_regime'] = regime
         return list(self._batch)
 
     def snapshot(self):

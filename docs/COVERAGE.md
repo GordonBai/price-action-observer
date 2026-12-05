@@ -1,6 +1,6 @@
 # Observation coverage and timing contract
 
-44 curated knowledge cards are not 44 completed detectors. These are original, deterministic engineering approximations, not official Brooks algorithms or empirically calibrated probabilities. Source-reading provenance and limits remain in `knowledge/concepts.json`. No full-course/video mastery is claimed.
+The knowledge base contains 56 cards. Each card records its implementation scope. These are original, deterministic engineering approximations, not official Brooks algorithms or empirically calibrated probabilities. Source-reading provenance and limits remain in `knowledge/concepts.json`. No full-course/video mastery is claimed.
 
 | Family | Operational subset | Important limit |
 |---|---|---|
@@ -16,7 +16,9 @@
 | Surprise / climax | Range >=2x preceding ten-bar average, large body; directional context makes climax candidate | No trend-maturity test; expansion could be continuation; no calibrated forecast |
 | Breakout / follow-through / failure / test | Frozen preceding 10-bar overlapping range, next-bar continuation check, close back inside, touch/reclaim or space-preserving test | Independent observational window from legacy 20-bar range/MM; labels may overlap and are not independent evidence |
 | MM | Range/DB height projections; manual AB=CD helper | Target touch != reversal, no automatic equal-leg anchor selection |
-| Context | 20-bar directional efficiency heuristic | Not complete market-cycle/Always-In model |
+| Context | Rolling directional efficiency, ATR displacement, EMA slope, range thirds and order environment | Thresholds are research approximations |
+| Spike and channel | Directional impulse followed by slower overlapping bars | Candidate only |
+| Disappointment | Reversal or weak tail within two bars of a frozen breakout | Management warning only |
 | Source grounding | IDs, summaries, counterexamples, source links, knowledge hash on events | Citation identifies conceptual basis, not endorsement of thresholds |
 | Audit | Known-case replay, frozen weekly calendar sample, event anchors and separately marked posthoc paths | Human labels initially blank; precision/recall/insight accuracy unknown |
 

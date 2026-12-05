@@ -42,3 +42,7 @@ Following the 2026-11-18 backlog above, 12 additional curated cards were added t
 - Execution/order-regime boundaries: `limit-vs-stop-market`, `range-location-blsh`, `disappointment-and-management`, and `magnets-and-vacuum` remain conceptual or level-listing guidance; queue position, limit non-fills, and break-even/trailing triggers require independent cost-aware evaluation.
 - Options & overnight gap mechanics (`stocks-gap-and-options-bridge`): bid-ask spread width, simultaneous two-leg spread fills, early assignment on ex-dividend dates, LULD/auction rules, and out-of-sample PA-to-options mapping remain unverified in historical OHLCV datasets.
 - Media & course coverage: paid Brooks chapters remain unreviewed, and the 5 public video samples remain caption-plus-sampled-frame reviews (0/5 continuous audiovisual reviews).
+
+## Integrated code audit, 2026-12-05
+
+The December 4 mapping counts above describe the knowledge branch before the engine merge. In the integrated checkout, the spike-and-channel rule emits a candidate. Broad channels, Always In lean and disappointment have closed-bar observations. Range thirds, order environment and the equity/options bridge have partial implementations. Dedicated small-pullback trend, triangle/ledge and full H1–H4/L1–L4 rules remain open. Each card records the audited functions, file hashes and limits. The source registry and its review dates are unchanged.

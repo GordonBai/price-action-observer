@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from pa_lens.core import Bar
+from pa_lens.core import Bar, Engine
 
 
 class AuditTests(unittest.TestCase):
@@ -237,6 +237,46 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(g['evidence_role'], 'in_sample_posthoc_baseline_not_live_probability')
         self.assertIsNone(a.lookup_edge_baseline(edge, 'double_top', 'confirmed', 'short', 'trend_down'))
         self.assertIsNone(a.lookup_edge_baseline(edge, 'double_bottom', 'confirmed', 'long', 'trend_up', volatility_regime='COMPRESSED'))
+
+        # Verify JSON round-trip and multi-regime aggregate lookup
+        import json
+        multi = records + [{
+            'event': {
+                'family': 'double_bottom',
+                'status': 'confirmed',
+                'direction': 'long',
+                'context': 'trend_up',
+                'volatility_regime': 'HIGH_VOLATILITY',
+            },
+            'posthoc_path': {
+                'mfe_atr': 6.0,
+                'mae_atr': 0.2,
+                'end_return_atr': 4.0,
+                'first_hit_outcome': 'hit_target_first',
+            },
+        }]
+        edge_multi = a.summarize_conditional_edge(multi, min_samples=6)
+        edge_multi = json.loads(json.dumps(edge_multi))
+        agg = a.lookup_edge_baseline(edge_multi, 'double_bottom', 'confirmed', 'long', 'trend_up')
+        self.assertIsNotNone(agg)
+        self.assertEqual(agg['n'], 6)
+        self.assertFalse(agg['low_sample_warning'])
+        self.assertAlmostEqual(agg['target_before_stop_rate'], 3 / 5)
+        hi_only = a.lookup_edge_baseline(edge_multi, 'double_bottom', 'confirmed', 'long', 'trend_up', volatility_regime='HIGH_VOLATILITY')
+        self.assertEqual(hi_only['n'], 1)
+        self.assertTrue(hi_only['low_sample_warning'])
+
+    def test_edge_buckets_use_engine_regime_at_observation(self):
+        bars = self.bars()
+        engine = Engine()
+        regimes = {}
+        for bar in bars:
+            engine.update(bar)
+            regimes[bar.time] = engine.snapshot()['market_cycle']['volatility_regime'] or 'unknown'
+        rows = self.api().audit_bars(bars, horizon=3)['events']
+        self.assertTrue(any(row['volatility_regime'] != 'unknown' for row in rows))
+        for row in rows:
+            self.assertEqual(row['volatility_regime'], regimes[row['event']['observed_at']])
 
 
 if __name__=='__main__':unittest.main()

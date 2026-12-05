@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -68,7 +69,8 @@ class KnowledgeTests(unittest.TestCase):
             self.assertEqual(c['implementation_status'],c['code_mapping']['status'])
             for f in c['code_mapping']['files']:
                 self.assertTrue((ROOT/f['path']).is_file())
-                self.assertEqual(len(f['sha256']),64)
+                self.assertEqual(f['sha256'], hashlib.sha256((ROOT/f['path']).read_bytes()).hexdigest(),
+                                 f"{c['id']}: {f['path']}")
     def test_missing_code_mapping(self):
         del self.data['concepts'][0]['code_mapping']
         self.assertTrue(kb.validate(self.data))
@@ -210,10 +212,11 @@ class KnowledgeTests(unittest.TestCase):
         mag=byid['magnets-and-vacuum']
         self.assertEqual(mag['implementation_status'],'experimental_observation_only')
         self.assertEqual(mag['code_mapping']['files'][0]['path'],'pa_lens/context_summary.py')
-        for cid in (
-            'spike-and-channel','broad-channel','small-pullback-trend','triangle-and-ledge',
-            'always-in-flip','range-location-blsh','limit-vs-stop-market',
-            'disappointment-and-management','bar-counting-h1-h4','stocks-gap-and-options-bridge',
-        ):
-            self.assertEqual(byid[cid]['implementation_status'],'not_implemented')
-            self.assertEqual(byid[cid]['code_mapping']['files'],[])
+        self.assertEqual(byid['spike-and-channel']['implementation_status'], 'experimental_candidate_only')
+        for cid in ('broad-channel', 'always-in-flip', 'disappointment-and-management'):
+            self.assertEqual(byid[cid]['implementation_status'], 'experimental_observation_only')
+        for cid in ('range-location-blsh', 'limit-vs-stop-market', 'stocks-gap-and-options-bridge'):
+            self.assertEqual(byid[cid]['implementation_status'], 'partial_engineering_approximation')
+        for cid in ('small-pullback-trend', 'triangle-and-ledge', 'bar-counting-h1-h4'):
+            self.assertEqual(byid[cid]['implementation_status'], 'not_implemented')
+            self.assertEqual(byid[cid]['code_mapping']['files'], [])

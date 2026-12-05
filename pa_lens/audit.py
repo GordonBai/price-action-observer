@@ -74,23 +74,6 @@ def _causal_atr_at(bars, index):
     return max(sum(tr) / len(tr), 0.01)
 
 
-def _causal_volatility_regime(bars, index):
-    """Causal volatility regime from midrank percentile of TR over up to 100 segment bars."""
-    seg = _contiguous_segment(bars, index, 100)
-    if len(seg) < 15:
-        return 'unknown'
-    trs = _true_ranges(seg)
-    cur = trs[-1]
-    below = sum(1 for v in trs if v < cur)
-    equal = sum(1 for v in trs if v == cur)
-    pct = 100.0 * (below + 0.5 * equal) / len(trs)
-    if pct < 20.0:
-        return 'COMPRESSED'
-    if pct >= 90.0:
-        return 'HIGH_VOLATILITY'
-    return 'NORMAL'
-
-
 def _resolve_first_hit(future, eff_dir, trigger, stop, target):
     """Conservative stop-first barrier resolution across post-observation OHLC bars."""
     if eff_dir not in ('long', 'short'):
@@ -422,7 +405,7 @@ def audit_bars(bars, config=None, *, horizon=20, known_case_date=KNOWN_CASE):
         times = set(_anchor_times(e.get('anchors', {})))
         times.update(b.time for b in bars[max(0,i-4):i+1] if daily or session_date(b)==session_date(bars[i]))
         evidence = [asdict(bars[index[t]]) for t in sorted(times) if t in index and index[t] <= i]
-        vol_regime = e.get('volatility_regime') or _causal_volatility_regime(bars, i)
+        vol_regime = e['volatility_regime']
         tape.append({'event':e, 'observed_bar':asdict(bars[i]), 'evidence_bars':evidence,
                      'volatility_regime':vol_regime,
                      'evidence_note':'最近最多5根及可解析的历史锚点；完整窗口请按源行情复核，不是完整图表证明。',

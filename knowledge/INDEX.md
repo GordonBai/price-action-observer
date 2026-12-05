@@ -84,8 +84,9 @@ Always In描述若必须选多空时较有把握的方向，不是强迫一直�
 
 - Context: 绑定时间尺度，可与更大通道方向不同。
 - Counterexample: 不清楚时可未知；局部AIS不自动构成大级别反转。
-- Code status (audited snapshot): `not_implemented`. No dedicated source-faithful detector audited for this concept. Existing context/pivot/range features are not full implementation.
+- Code status (audited snapshot): `experimental_observation_only`. The current closed-bar phase and EMA evidence yield a bull, bear or neutral lean. Persistence and discretionary flip confirmation remain open.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine._market_cycle`; snapshot hash recorded in JSON.
 - Causal constraint: 不得把粗略trend_up/down标签静默改名为Always In。
 - Unresolved: 置信方向如何作可检验标注。
 - Source: [12A Market Cycle official public sample](https://www.brookstradingcourse.com/free-sample-price-action-trading-videos/), Captions 02:38–11:17; sampled frames 07:10,10:40; role: `concept_support`; review: `full_captions_sampled_frames`. Reviewed at: 2026-11-18. Review scope: All 725 official English VTT cues, 00:00:01.898–00:43:24.810, read. 13 sampled stable frames: 02:30,07:10,10:40,14:10,18:20,21:20,24:30,28:20,31:10,35:00,38:20,41:00,43:00.. Limit: No audio heard; not continuous video review. Frames between sample points and animation stages not fully reviewed. Review by project research contributor; not transcribed anew here.. License: `publicly_accessible_not_assumed_open_license`
@@ -98,8 +99,9 @@ Always In描述若必须选多空时较有把握的方向，不是强迫一直�
 
 - Context: 是对基础概念 always-in 的状态转换补充；即使局部出现反向大条促使原顺势持仓减仓或失望离场，只要Always In假设尚未翻转，交易者仍倾向等待顺原方向二次入场，而非立即盲目反手。
 - Counterexample: 单根大反向K线或短暂反弹若缺少后续跟随，常在数根内演化为原趋势旗形（如Advanced Big Bar Techniques第19页Sell The Close空头短暂失望退出后仍维持Always In Short并再次做空），而非真正方向翻转。
-- Code status (audited snapshot): `not_implemented`. No Always-In state persistence or flip-evidence detector implemented; Engine._context 20-bar efficiency and StructureDetector mtr_development do not model AIL/AIS persistence or flips.
+- Code status (audited snapshot): `experimental_observation_only`. The engine recomputes a directional lean at each close. It has no persistent flip state or dedicated flip-confirmation event.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine._market_cycle`; snapshot hash recorded in JSON.
 - Causal constraint: 方向维持与翻转判决须严格基于截至当前已收盘K线，禁止因日末走出大反转而倒标盘中普通反弹为翻转时刻。
 - Causal constraint: 未出现满足翻转阈值的反向脉冲前，不得将区间或通道内的常规回调标记为Always In切换。
 - Unresolved: Always In 翻转所需最小反向脉冲强度（连续趋势条数、突破摆动点或收盘位置）在不同周期下如何无主观量化。
@@ -179,8 +181,9 @@ Always In描述若必须选多空时较有把握的方向，不是强迫一直�
 
 - Context: 相对于紧通道而言，宽通道允许深幅回撤（如达到前腿约50%高度）而不立即终结趋势；作者建议在无法确定通道是否足够宽阔时，先按紧通道处理而只顺势交易。
 - Counterexample: 宽牛通道虽看似仍在创新高，但约75%概率会跌破多头趋势线转为区间或反转（见10 Best Patterns Channels节）；反之，在看似宽通道的强紧通道里逆势高抛低吸会承受连续亏损。
-- Code status (audited snapshot): `not_implemented`. Broad channels are explicitly unimplemented (listed incomplete in docs/COVERAGE.md); Engine._context groups low-efficiency segments as range_or_transition without broad-channel boundaries or stair swings.
+- Code status (audited snapshot): `experimental_observation_only`. The market-cycle output labels directional broad-channel phases using displacement, efficiency and EMA slope. Channel boundaries and individual stair swings require separate interpretation.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine._market_cycle`; snapshot hash recorded in JSON.
 - Causal constraint: 宽通道与紧通道须用可观察的回撤深度、重叠度与斜率指标分别判定，不得将range_or_transition默认等同宽通道。
 - Causal constraint: 通道内出现逆向破线仅记录结构变化，不事后重画早先冻结的通道边界。
 - Unresolved: 区分紧通道与宽通道的客观回撤比例、重叠bar占比与时间尺度依赖性阈值。
@@ -245,8 +248,9 @@ Always In描述若必须选多空时较有把握的方向，不是强迫一直�
 
 - Context: 应比较同一结构不同入场政策和执行成本。
 - Counterexample: 不能由盈亏比反推胜率；2R或分批退出计划不自动产生正期望。
-- Code status (audited snapshot): `not_implemented`. New research concept only; no dedicated implementation. Existing range/attempt observations must not be represented as this full concept.
+- Code status (audited snapshot): `partial_engineering_approximation`. DB/DT candidates can carry an earlier trigger scenario. Confirmations compare structural and breakout-bar stops against the frozen measured target. The geometry estimates reward and risk without estimating fill probability.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine.update`; snapshot hash recorded in JSON.
 - Causal constraint: 每种政策先固定触发、止损、减仓及可知时间，再独立回放。
 - Unresolved: 条件胜率、净收益与尾部损失需独立统计。
 - Source: [37AB How to Trade public sample](https://www.brookstradingcourse.com/free-sample-price-action-trading-videos/), Captions 06:57–12:13; role: `concept_support`; review: `full_captions_sampled_frames`. Reviewed at: 2026-11-18. Review scope: All 218 official English VTT cues read, 00:00:01.647–00:14:17.790. Sampled frames: 03:57.. Limit: No audio heard; no continuous video review. Intervening frames, animations and uncaptained audio not reviewed. Public excerpt only, not full paid course chapter. Review recorded by project research contributor.. License: `publicly_accessible_not_assumed_open_license`
@@ -259,8 +263,10 @@ Always In描述若必须选多空时较有把握的方向，不是强迫一直�
 
 - Context: 补充 premise-failure-management 与 scale-in-and-exit-policy；聚焦建仓之后根据跟随质量在波段持有、部分兑现、保本撤退与移动止损之间动态切换的管理逻辑。
 - Counterexample: 把正常的1–2根小回调误判为失望并过早将止损推至保本，容易在趋势真正展开前被震出（亦参见项目热门30股模拟中移动止损过早触及保本线的对照样本）；反之，突破明显陷入紧区间仍固守波段幻想则承担无效时间与回撤风险。
-- Code status (audited snapshot): `not_implemented`. No disappointment exit, scalp-vs-swing mode switching, or trailing/breakeven stop management implemented in pa_lens (ObservationDetector only emits weak follow-through / failed_breakout; replay.py uses fixed stop/target/expiry; dynamic-stop simulation scripts under docs/reports/ are research-only).
+- Code status (audited snapshot): `experimental_observation_only`. The first two bars after a frozen breakout can emit a weak-follow-through observation. The brief explains the warning. Scalp/swing switching and trailing exits require separate rules.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/observations.py](../pa_lens/observations.py), `ObservationDetector.update`; snapshot hash recorded in JSON.
+- Code: [pa_lens/context_summary.py](../pa_lens/context_summary.py), `_build_decision_brief`; snapshot hash recorded in JSON.
 - Causal constraint: 入场前须同时固定初始剧本（波段或剥头皮）及允许切换/保本撤退的客观条件，严禁事后挑拣最有利的退出故事。
 - Causal constraint: 移动止损推进（如推进至入场价或新更高低点/更低高点）只能在对应确认摆动点或收盘进展实时可知之后执行。
 - Unresolved: 失望降级（如连续反向重叠、十字星或跟随不足）在日线与分钟线尺度上的客观触发标准。
@@ -361,9 +367,10 @@ Always In描述若必须选多空时较有把握的方向，不是强迫一直�
 
 - Context: 前条方向、后条收盘和跟随共同影响解释。
 - Counterexample: 高开后收阴并不等价于持续买压。
-- Code status (audited snapshot): `experimental_observation_only`. Adjacent open versus prior close only; no opening-session regime model.
+- Code status (audited snapshot): `experimental_observation_only`. Adjacent open/close gaps are recorded within a segment. Across an intraday date change the engine also measures the gap from the previous observed close in previous-segment ATR units. Missing coverage can separate those observations from the official open and close.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
 - Code: [pa_lens/observations.py](../pa_lens/observations.py), `ObservationDetector.update`; snapshot hash recorded in JSON.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine.update`; snapshot hash recorded in JSON.
 - Causal constraint: 区分开盘事件和收盘确认，未收盘标为临时。
 - Unresolved: 逐tick与聚合条的数据质量影响。
 - Source: [Advanced Gap Techniques (2018)](https://www.brookstradingcourse.com/wp-content/uploads/2018/08/2018-July-20-CME-Advanced-Gap-Techniques.pdf), PDF pages 7–10; role: `concept_support`; review: `full_text_and_page_images`. Reviewed at: 2026-11-18. Review scope: PDF pages 1–19 read; charts visually inspected. Limit: Companion audio/video not reviewed; illustrated examples are not a statistical sample.. License: `publicly_accessible_not_assumed_open_license`
@@ -420,8 +427,9 @@ Brooks将盘面决策环境划分为停损单市场（Stop Order Market）与限
 
 - Context: 连接市场周期背景与订单类型选择；限价单逆势均值回归（需承受加仓与浮亏）与停损单顺势确认属于风险分布与管理要求截然不同的两套交易结构。
 - Counterexample: 在紧交易区间或坏旗形内持续用停损单追高杀跌极易连续止损；反之，在真正起飞的强突破趋势中用限价单逆势高抛低吸并不断加仓，会面临极严重的单边风险。
-- Code status (audited snapshot): `not_implemented`. No stop-order vs limit-order regime classifier or limit-fade entry simulator implemented; legacy pa_lens/replay.py evaluate models only hypothetical long-only stop-trigger entries.
+- Code status (audited snapshot): `partial_engineering_approximation`. The engine distinguishes stop-favored, limit-favored and chop conditions. These labels describe the environment. Queue position and passive-order fills are unmodeled.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine._market_cycle`; snapshot hash recorded in JSON.
 - Causal constraint: 停损单市场与限价单市场判别规则及回测撮合假设须事先锁定，不得事后按结果挑选对当次最有利的下单方式。
 - Causal constraint: 限价单回测必须显式建模触及与队列不成交风险，不能假设价格摸到限价就一定足额成交。
 - Unresolved: 如何用客观重叠率、斜率与跟随质量指标界定当前行情已从停损单市场切换至限价单市场。
@@ -476,9 +484,9 @@ Brooks将盘面决策环境划分为停损单市场（Stop Order Market）与限
 
 - Context: 回调和双向交易改变趋势结构。
 - Counterexample: 一根回调不能永久锁定通道；较短尺度Always In变化也不等于更大结构已反转。
-- Code status (audited snapshot): `partial_engineering_approximation`. 20-bar directional efficiency >0.55 is a coarse heuristic, not the full cycle.
+- Code status (audited snapshot): `partial_engineering_approximation`. The rolling close path, ATR displacement, EMA slope and range overlap support directional, broad-channel, transition and tight-range labels. Thresholds are project heuristics.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
-- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine._context`; snapshot hash recorded in JSON.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine._context; Engine._market_cycle`; snapshot hash recorded in JSON.
 - Causal constraint: 只用当前已完成数据分类；等待是正常输出。
 - Unresolved: 状态边界和标注者一致性。
 - Source: [Trading Ranges](https://www.brookstradingcourse.com/how-to-trade-manual/trading-ranges/), Cycle and range sections; role: `concept_support`; review: `indexed_substantive_text`. Reviewed at: 2026-11-18. Review scope: Cycle, failures, tight ranges and range behavior. Limit: Full illustrations and video not reviewed.. License: `publicly_accessible_not_assumed_open_license`
@@ -557,9 +565,10 @@ MM是一组投射方法，包括区间、突破高度和等长腿，不是唯一
 
 - Context: 明确观察、确认和执行周期。
 - Counterexample: 小周期Always In改变可仍处于大周期宽通道。
-- Code status (audited snapshot): `partial_engineering_approximation`. Complete RTH-aligned five one-minute bars aggregated to five-minute OHLCV; no incomplete window, higher-timeframe semantic detector or conflict policy.
+- Code status (audited snapshot): `partial_engineering_approximation`. The detector aggregates complete aligned five-minute windows. The journal compares eligible local and higher-timeframe streams for directional agreement and nearby reference levels.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
-- Code: [pa_lens/structures.py](../pa_lens/structures.py), `StructureDetector.update`; snapshot hash recorded in JSON.
+- Code: [pa_lens/structures.py](../pa_lens/structures.py), `StructureDetector._higher_timeframe`; snapshot hash recorded in JSON.
+- Code: [pa_lens/context_summary.py](../pa_lens/context_summary.py), `_htf_alignment; _htf_levels_and_ema`; snapshot hash recorded in JSON.
 - Causal constraint: 高周期完成条只能在其收盘后引用；未完成值另标临时，禁止回放用最终OHLC。
 - Unresolved: 时间对齐、会话边界和跨周期冲突政策。
 - Source: [12A Market Cycle official public sample](https://www.brookstradingcourse.com/free-sample-price-action-trading-videos/), Captions 00:00–02:38,07:41–11:17,14:43–26:23; role: `concept_support`; review: `full_captions_sampled_frames`. Reviewed at: 2026-11-18. Review scope: All 725 official English VTT cues, 00:00:01.898–00:43:24.810, read. 13 sampled stable frames: 02:30,07:10,10:40,14:10,18:20,21:20,24:30,28:20,31:10,35:00,38:20,41:00,43:00.. Limit: No audio heard; not continuous video review. Frames between sample points and animation stages not fully reviewed. Review by project research contributor; not transcribed anew here.. License: `publicly_accessible_not_assumed_open_license`
@@ -664,8 +673,10 @@ MM是一组投射方法，包括区间、突破高度和等长腿，不是唯一
 
 - Context: 强调区间相对位置（Location）对胜率与赔率的关键约束；当紧区间过窄（例如总高度仅约两倍剥头皮目标空间）时，即便靠近边缘也缺乏足够空间，多数交易者应等待突破。
 - Counterexample: 区间顶部的强阳线买方真空与底部的强阴线卖方真空最容易诱使交易者在极值顺势追单；但当区间持续足够久后一旦出现带强跟随的真正突破，机械执行低买高卖逆势挂单会遭遇单边趋势亏损。
-- Code status (audited snapshot): `not_implemented`. No trading-range thirds (top/middle/bottom) location classifier or BLSHS filter implemented; Engine.update and ObservationDetector.update only track frozen 10/20-bar range bounds and breakouts.
+- Code status (audited snapshot): `partial_engineering_approximation`. The rolling 20-bar range has bottom, middle and top thirds. The decision brief identifies middle-third friction in a limit-order environment. Limit entries and fills require separate evaluation.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine._market_cycle`; snapshot hash recorded in JSON.
+- Code: [pa_lens/context_summary.py](../pa_lens/context_summary.py), `_build_decision_brief`; snapshot hash recorded in JSON.
 - Causal constraint: 区间上下边界与三等分位置必须在K线实时已知前提下计算并冻结，不得用日后才走出的全天极值倒推早盘区间位置。
 - Causal constraint: 80%突破失败率属于作者教学启发式，不得直接当作任何具体股票或SOXL的已验证统计胜率。
 - Unresolved: 交易区间上下界何时随新摆动动态拓宽、何时认定区间已被有效突破并切换至趋势规则。
@@ -728,8 +739,10 @@ MM是一组投射方法，包括区间、突破高度和等长腿，不是唯一
 
 - Context: Management and market-mechanics boundary; not a standalone entry pattern.
 - Counterexample: 没有quote数据不能断言spread正常；每日条数还受节假日及早收盘影响。
-- Code status (audited snapshot): `not_implemented`. No dedicated complete implementation audited. Research addition does not enable trading or alter pattern rules.
+- Code status (audited snapshot): `experimental_observation_only`. The engine records a gap in prior-segment ATR units and the brief compares quoted spread with target distance when quotes are available. These measures do not establish auction liquidity or executable size.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/core.py](../pa_lens/core.py), `Engine.update`; snapshot hash recorded in JSON.
+- Code: [pa_lens/context_summary.py](../pa_lens/context_summary.py), `_evaluate_live_setups`; snapshot hash recorded in JSON.
 - Causal constraint: 保存会话、时区、bar对齐和数据年龄；新闻因果与价格波动证据分开。
 - Unresolved: 交易所auction、停牌、LULD和当前券商时段规则尚未逐项核验。
 - Source: [SEC Extended-Hours Trading](https://www.investor.gov/introduction-investing/general-resources/news-alerts/alerts-bulletins/investor-bulletins-42), Overview and Risks; role: `concept_support`; review: `full_page_text`. Reviewed at: 2026-11-18. Review scope: Overview and Risks bulletin body read by research contributor.. Limit: Current broker capabilities, auctions and exchange halt rules not reviewed.. License: `publicly_accessible_not_assumed_open_license`
@@ -793,8 +806,9 @@ MM是一组投射方法，包括区间、突破高度和等长腿，不是唯一
 
 - Context: 承接市场周期的阶段演进：脉冲阶段偏向单边停损入场，进入通道阶段后回调加深且双向交易增多，部分结构逐步过渡为宽通道或斜向区间。
 - Counterexample: 强势突破脉冲后若回调极深或直接跌破脉冲起点，则可能演变为失败突破或交易区间，而非顺畅通道延续；反之，通道阶段也可能再次爆发新一轮突破脉冲。
-- Code status (audited snapshot): `not_implemented`. No compound spike-to-channel progression lifecycle in audited code; Engine._context (20-bar efficiency) and StructureDetector._tight track isolated context and tight-channel subsets only.
+- Code status (audited snapshot): `experimental_candidate_only`. A 3–5 bar impulse followed by slower overlapping movement can emit a candidate. The rule covers a short closed-bar window and leaves later cycle transitions unresolved.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/structures.py](../pa_lens/structures.py), `StructureDetector._spike_and_channel`; snapshot hash recorded in JSON.
 - Causal constraint: 脉冲向通道的阶段切换只能在首个回调形成并收盘确认后标注，不得用后来形成的通道斜率回改早先脉冲条标签。
 - Causal constraint: 脉冲起点与通道边界须在观察时点冻结，禁止事后根据最终回撤深度重新挑选脉冲起止。
 - Unresolved: 通道起点作为后续回调测试参考区的触及条件与先决概率，以及通道转入水平区间的量化边界。
@@ -812,8 +826,9 @@ MM是一组投射方法，包括区间、突破高度和等长腿，不是唯一
 
 - Context: 衔接价格行为研究与美股正股、日3倍杠杆ETF、LEAPS远期期权及垂直价差的实际工具层边界；明确同一PA入场信号在不同金融工具上的风险结构不可简单等价迁移。
 - Counterexample: 直接把股指期货连续交易时段的固定点位止损或3×线性回报心智套用于SOXL或LEAPS，在跨夜大幅低开、高波动震荡及期权低成交量/大点差环境下，实际滑点与净值回撤可远超原始风险预算。
-- Code status (audited snapshot): `not_implemented`. No options, LEAPS, vertical spread, or leveraged-ETF overnight actual-risk bridge implemented in pa_lens (only legacy intraday OHLC gap-stop proxy in replay.py and standalone research scripts under docs/reports/).
+- Code status (audited snapshot): `partial_engineering_approximation`. The portfolio evaluator buffers gap risk and models option value, spreads and rolls from supplied contract data. Historical option fills, assignment and a calibrated conversion from PA evidence to trade selection remain outside this model.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
+- Code: [pa_lens/portfolio_eval.py](../pa_lens/portfolio_eval.py), `evaluate_portfolio; evaluate_option_entry; evaluate_option_roll`; snapshot hash recorded in JSON.
 - Causal constraint: 美股隔夜入场/止损回放与期权建仓/移仓/平仓模拟须严格按下一交易日可执行开盘/有量价格与费用滑点核算，禁止以跳空前止损价或插值价成交。
 - Causal constraint: 高杠杆ETF多日路径不可按3倍线性外推，期权策略的最大亏损/收益上限、现金流回收及指派风险必须独立于标的PA信号胜率单独验证。
 - Unresolved: 在缺乏历史逐笔盘口报价的日线期权数据中，双腿垂直价差同步成交概率、极端点差与除息日提前行权如何稳健建模。
@@ -867,7 +882,7 @@ HH/HL/LH/LL是相对先前摆动点的结构关系。
 - Code status (audited snapshot): `partial_engineering_approximation`. Delayed strict pivots, DB/DT and generic three-push local lifecycle; not parabolic acceleration or complete MTR.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
 - Code: [pa_lens/core.py](../pa_lens/core.py), `Engine.update`; snapshot hash recorded in JSON.
-- Code: [pa_lens/advanced.py](../pa_lens/advanced.py), `AdvancedDetector._wedge and lifecycle`; snapshot hash recorded in JSON.
+- Code: [pa_lens/advanced.py](../pa_lens/advanced.py), `AdvancedDetector._wedge; AdvancedDetector._wedge_lifecycle`; snapshot hash recorded in JSON.
 - Causal constraint: 比较发生时间与确认时间分开，未确认极值不当已知摆点。
 - Unresolved: 等高/等低与右侧确认窗口如何处理。
 - Source: [Brooks glossary: selected foundational entries](https://www.brookstradingcourse.com/price-action-trading-terms-glossary/), swing high/low; higher high/low; lower high/low; role: `concept_support`; review: `selected_page_sections`. Reviewed at: 2026-12-04. Review scope: Official HTML fetched and selected definitions read: always in (AIL/AIS), bar pullback, bull/bear reversal, disappointment bar, follow-through, High/Low 1-4, ii/ioi, ledge, micro/tight channel, pullback, scalp/swing trade/scratch, second entry/signal, Small Pullback Bull/Bear Trend, spike and channel, stair/shrinking stairs, swing high/low and HH/HL/LH/LL, test, three pushes, tight trading range, trading range, trailing a stop, trend/channel lines, vacuum, and wedge/wedge flag/wedge reversal.. Limit: Not a full-page or audiovisual review; definitions do not establish complete algorithms. Historical point/tick examples not transferred to SOXL.. License: `publicly_accessible_not_assumed_open_license`
@@ -880,9 +895,9 @@ HH/HL/LH/LL是相对先前摆动点的结构关系。
 
 - Context: 解释依赖时间尺度、回撤及交易成本。
 - Counterexample: 官方图例中强微通道也出现重大反转。
-- Code status (audited snapshot): `experimental_candidate_only`. Eight-close directional/limited-adverse-move proxy; not all tight channels or cost-aware tradability.
+- Code status (audited snapshot): `experimental_candidate_only`. An eight-bar candidate requires directional closes, net ATR displacement and bounded adverse excursions in closes and full bar ranges.
 - Claim layers: summary = source-grounded paraphrase; engineering guidance = project synthesis; unresolved items = unverified questions.
-- Code: [pa_lens/structures.py](../pa_lens/structures.py), `StructureDetector.update`; snapshot hash recorded in JSON.
+- Code: [pa_lens/structures.py](../pa_lens/structures.py), `StructureDetector._tight`; snapshot hash recorded in JSON.
 - Causal constraint: 通道线及尺度在当时冻结；不得用后面转折重画。
 - Unresolved: 紧通道与微通道的独立规则、成本敏感性。
 - Source: [China Futures Daily Interview Part 1](https://www.brookstradingcourse.com/ask-al/china-futures-daily-interview-part-1/), Q2/Q4/Q5; role: `concept_support`; review: `official_transcript_read`. Reviewed at: 2026-11-18. Review scope: Q1–7 full text. Limit: Audio not heard; underlying charts not checked.. License: `publicly_accessible_not_assumed_open_license`
