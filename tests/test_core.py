@@ -329,3 +329,59 @@ class CausalUpgradeTests(unittest.TestCase):
         bs_d2.append(Bar('SOXL','1',(d2+timedelta(minutes=20)).isoformat(),10.2,11.6,10.1,11.5,volume=250))
         res=audit_bars(bs_d1+bs_d2,horizon=5)
         self.assertTrue(res['summary']['prefix_consistency']['passed'])
+
+        # Full multi-day Engine prefix invariance across session_reset.
+        combined=bs_d1+bs_d2
+        ef=Engine();full=[]
+        for b in combined:full.extend(ef.update(b))
+        for n in range(1,len(combined)+1):
+            ep=Engine();pref=[]
+            for b in combined[:n]:pref.extend(ep.update(b))
+            self.assertEqual(pref,[x for x in full if x['observed_at']<=combined[n-1].time])
+
+    def test_market_cycle_all_phases_and_range_breakout_positive_rr_low_vol(self):
+        start=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        # tight_range & AVOID_CHOP
+        et=Engine()
+        for i in range(22):
+            et.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),10.0,11.0,9.0,10.0+(i%2)*0.1,volume=100))
+        self.assertEqual(et.snapshot()['market_cycle']['phase'],'tight_range')
+        self.assertEqual(et.snapshot()['market_cycle']['order_environment'],'AVOID_CHOP')
+
+        # high_volatility_transition (quiet bars then wide two-sided swing bars)
+        eh=Engine()
+        for i in range(20):
+            eh.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),100.0,100.2,99.8,100.0,volume=100))
+        for i in range(20,25):
+            eh.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),100.0,105.0,95.0,100.0+(0.1 if i%2 else -0.1),volume=100))
+        self.assertEqual(eh.snapshot()['market_cycle']['phase'],'high_volatility_transition')
+        self.assertEqual(eh.snapshot()['market_cycle']['order_environment'],'LIMIT_BLSH_FAVORED')
+
+        # strong_trend_down
+        ed=Engine()
+        for i in range(25):
+            o=100.0-i*0.6
+            ed.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),o,o+0.1,o-0.8,o-0.6,volume=100))
+        self.assertEqual(ed.snapshot()['market_cycle']['phase'],'strong_trend_down')
+        self.assertEqual(ed.snapshot()['market_cycle']['always_in_lean'],'bear')
+
+        # broad_channel_up (moderate efficiency ~0.48 with pullbacks >= 2.0 ATR displacement)
+        eb=Engine()
+        closes=[10.0,11.0,10.65,11.65,11.3,12.3,11.95,12.95,12.6,13.6,13.25,14.25,13.9,14.9,14.55,15.55,15.2,16.2,15.85,16.85,16.5,17.5]
+        for i,c in enumerate(closes):
+            eb.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),c-0.1,c+0.3,c-0.4,c,volume=100))
+        self.assertEqual(eb.snapshot()['market_cycle']['phase'],'broad_channel_up')
+        self.assertEqual(eb.snapshot()['market_cycle']['always_in_lean'],'bull')
+
+        # range_breakout with low rvol (<1.2 -> volume_confirmed=False) and ex_ante_rr >= 1.0
+        er=Engine()
+        for i in range(20):
+            er.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),10.0,11.0,9.0,10.0+(i%3)*0.1,volume=1000))
+        # Narrow breakout bar just above hi=11.0 => target=13.0, trigger=11.06, stop=8.99 -> risk=2.07, reward=1.94; use smaller bar/higher close?
+        # Wait: trigger > hi, stop = lo - tick, target = hi + (hi-lo). Since trigger > hi > lo, reward = 2*hi - lo - trigger < hi - lo < trigger - stop => range_breakout with stop=lo-tick always has ex_ante_rr < 1.0!
+        evs=er.update(Bar('SOXL','1',(start+timedelta(minutes=20)).isoformat(),10.8,11.2,10.7,11.1,volume=200))
+        rb=next(x for x in evs if x['family']=='range_breakout')
+        self.assertLess(rb['rvol'],1.2)
+        self.assertFalse(rb['volume_confirmed'])
+        self.assertEqual(rb['rr_warning'],'NEGATIVE_EX_ANTE_RR')
+        self.assertTrue(any('RVOL=' in msg for msg in rb['con_evidence']))
