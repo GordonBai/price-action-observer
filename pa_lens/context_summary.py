@@ -20,7 +20,8 @@ _MULTISTAGE = {
 }
 _ACTIONABLE = _MULTISTAGE | {
     'range_breakout', 'breakout_observation', 'failed_breakout',
-    'opening_breakout_mode', 'tight_channel', 'high_attempt', 'low_attempt',
+    'opening_breakout_mode', 'tight_channel', 'spike_and_channel',
+    'high_attempt', 'low_attempt',
 }
 _OBSERVED_SETUPS = {'high_attempt', 'low_attempt', 'trend_line_retest'}
 _TRACKED_TARGETS = {'double_bottom', 'double_top', 'range_breakout'}
@@ -513,10 +514,11 @@ def _match_baseline_rows(items, family, status, direction, context, volatility_r
         return None
     exact = [
         c for c in candidates if c.get('context') == context
-        and (volatility_regime is None or c.get('volatility_regime') in (volatility_regime, None))
+        and (volatility_regime is None or c.get('volatility_regime') in (volatility_regime, 'ALL', None))
     ]
     ctx_only = [c for c in candidates if c.get('context') == context]
-    return (exact or ctx_only or candidates)[0]
+    matched = exact or (ctx_only if volatility_regime is None else [])
+    return matched[0] if matched else None
 
 
 def _resolve_edge_baseline(edge_baseline, family, status, direction, context, volatility_regime):
@@ -555,7 +557,7 @@ def _resolve_edge_baseline(edge_baseline, family, status, direction, context, vo
                 f'{family}:{status}:{direction}',
                 f'{family}|{status}|{direction}',
             )
-            for container_key in ('buckets', 'cells', 'groups', 'rows', 'matrix'):
+            for container_key in ('buckets', 'cells', 'groups', 'context_aggregates', 'rows', 'matrix'):
                 container = edge_baseline.get(container_key)
                 if isinstance(container, Sequence) and not isinstance(container, (str, bytes)):
                     row = _match_baseline_rows(container, family, status, direction, context, volatility_regime)
@@ -794,12 +796,15 @@ def _order_environment(context, market_cycle, efficiency, segment_events, live_s
         return 'AVOID_CHOP'
     if latest_env is not None:
         return latest_env
-    if context in ('trend_up', 'trend_down') or phase in ('strong_trend_up', 'strong_trend_down'):
-        return 'STOP_ORDER_FAVORED'
     if any(
         s['family'] in ('tight_channel', 'range_breakout', 'breakout_observation') and s['status'] == 'confirmed'
         for s in live_setups
     ):
+        return 'STOP_ORDER_FAVORED'
+    mc_env = market_cycle.get('order_environment')
+    if mc_env in ('STOP_ORDER_FAVORED', 'LIMIT_BLSH_FAVORED', 'AVOID_CHOP'):
+        return mc_env
+    if context in ('trend_up', 'trend_down') or phase in ('strong_trend_up', 'strong_trend_down'):
         return 'STOP_ORDER_FAVORED'
     if context == 'range_or_transition' and efficiency < 0.2 and market_cycle.get('volatility_regime') == 'COMPRESSED':
         return 'AVOID_CHOP'
@@ -870,7 +875,8 @@ def _build_decision_brief(
 
     pro_reasons, con_reasons, playbook = [], [], []
     disappointment_seen = any(
-        ev.get('family') == 'breakout_follow_through' and ev.get('anchors', {}).get('quality') == 'weak'
+        ev.get('family') == 'disappointment_follow_through'
+        or (ev.get('family') == 'breakout_follow_through' and ev.get('anchors', {}).get('quality') == 'weak')
         or ev.get('disappointment')
         for ev in segment_events[-5:]
     )
