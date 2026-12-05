@@ -21,6 +21,13 @@ def main(argv=None):
     rep.add_argument('--open-time-minutes',type=int,help='explicit adapter for bar-open timestamp field');rep.add_argument('input');rep.add_argument('--out',default='local_data/replay');rep.add_argument('--cost-bps',type=float,default=3)
     ev=sub.add_parser('evaluate',help='legacy hypothetical policy experiment, NOT observation accuracy; not the default evaluation')
     ev.add_argument('input');ev.add_argument('--open-time-minutes',type=int);ev.add_argument('--out',default='local_data/evaluation')
+    ae=sub.add_parser('audit-edge',help='post-hoc ATR-normalized excursion & conditional edge attribution (not live probability)')
+    ae.add_argument('input')
+    ae.add_argument('--open-time-minutes',type=int,help='explicit adapter for bar-open timestamp field')
+    ae.add_argument('--horizon',type=int,default=20,help='post-hoc forward bars horizon (default: 20)')
+    ae.add_argument('--min-samples',type=int,default=10,help='minimum group samples before low_sample_warning (default: 10)')
+    ae.add_argument('--out',help='optional output directory or .json path for conditional edge summary')
+    ae.add_argument('--format',choices=('json','text'),default='json',help='stdout format (default: json)')
     poll=sub.add_parser('poll-alpaca',help='LEGACY explicit opt-in: poll completed 1-minute Alpaca bars; credentials/entitlement required')
     poll.add_argument('--symbol',default='SOXL');poll.add_argument('--feed',choices=['sip','iex'],default='sip')
     poll.add_argument('--db',default='local_data/alpaca-v02.sqlite3');poll.add_argument('--once',action='store_true')
@@ -109,6 +116,9 @@ def main(argv=None):
         else:
             from .replay import load_bars,run_replay,evaluate,evaluate_splits
             bars=list(load_bars(args.input,open_time_minutes=args.open_time_minutes))
+            if args.command=='audit-edge':
+                _run_audit_edge(args,bars)
+                return
             if args.command=='evaluate':
                 result=evaluate_splits(bars);out=Path(args.out);out.mkdir(parents=True,exist_ok=True)
                 (out/'evaluation.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -121,6 +131,70 @@ def main(argv=None):
             (out/'events.jsonl').write_text(''.join(json.dumps(e,ensure_ascii=False)+'\n' for e in result['events']),encoding='utf-8')
             print(json.dumps({'output':str(out),'summary':result['summary']},ensure_ascii=False))
     except (ValueError,OSError) as ex:parser.error(str(ex))
+
+
+def _format_audit_edge_text(payload):
+    edge = payload['conditional_edge']
+    lines = [
+        f"Audit Edge Summary ({edge['evidence_role']})",
+        f"input={payload['input']} bars={payload['bars']} events={payload['events']} "
+        f"horizon={payload['horizon']} min_samples={payload['min_samples']} "
+        f"prefix_checks_passed={payload['prefix_checks_passed']}",
+        f"groups={edge['group_count']}",
+    ]
+    for g in edge['groups']:
+        rate = f"{g['target_before_stop_rate']:.3f}" if g['target_before_stop_rate'] is not None else 'None'
+        mfe = f"{g['mfe_atr_p50']:.2f}" if g['mfe_atr_p50'] is not None else 'None'
+        mae = f"{g['mae_atr_p50']:.2f}" if g['mae_atr_p50'] is not None else 'None'
+        end = f"{g['end_return_atr_p50']:.2f}" if g['end_return_atr_p50'] is not None else 'None'
+        warn = ' [LOW_SAMPLE]' if g['low_sample_warning'] else ''
+        lines.append(
+            f"  {g['family']}:{g['status']} dir={g['direction']} ctx={g['context']} "
+            f"vol={g['volatility_regime']} n={g['n']} mfe_p50={mfe} mae_p50={mae} "
+            f"end_p50={end} tgt_first={rate}{warn}"
+        )
+    return '\n'.join(lines)
+
+
+def _run_audit_edge(args, bars):
+    from .audit import audit_bars, summarize_conditional_edge
+    from .replay import run_replay
+
+    replay = run_replay(bars)
+    audit = audit_bars(bars, horizon=args.horizon)
+    edge = summarize_conditional_edge(audit['events'], min_samples=args.min_samples)
+    payload = {
+        'schema': 'pa-lens/audit-edge-v1',
+        'input': str(args.input),
+        'bars': replay['summary']['bars'],
+        'events': audit['summary']['event_count'],
+        'horizon': args.horizon,
+        'min_samples': args.min_samples,
+        'prefix_checks_passed': audit['summary']['prefix_consistency']['passed'],
+        'audit_summary': audit['summary'],
+        'conditional_edge': edge,
+    }
+    if args.out:
+        out_path = Path(args.out)
+        if out_path.suffix.lower() == '.json':
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        else:
+            out_path.mkdir(parents=True, exist_ok=True)
+            (out_path / 'audit_edge.json').write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
+            )
+            (out_path / 'edge_summary.json').write_text(
+                json.dumps(edge, ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
+            )
+            (out_path / 'audit_summary.json').write_text(
+                json.dumps(audit['summary'], ensure_ascii=False, indent=2) + '\n', encoding='utf-8',
+            )
+        payload['output'] = str(out_path)
+    if args.format == 'text':
+        print(_format_audit_edge_text(payload))
+    else:
+        print(json.dumps(payload, ensure_ascii=False))
 
 def _run_robinhood(args,parser):
     from datetime import datetime,timedelta,timezone

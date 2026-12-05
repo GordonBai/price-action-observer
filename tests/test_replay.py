@@ -108,4 +108,27 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(result['splits']['development']['status'],'no_data')
         self.assertIn('not_blind',result['splits']['known_case_2026_11_17']['label'])
 
+    def test_planned_vs_fill_rr_and_gap_slippage_metrics(self):
+        # Gap entry: trigger=11.1, stop=9, target=13 -> planned_rr = 1.9 / 2.1
+        # Next bar opens at 12 (gap +0.9), hits target on bar 3
+        bs = [bar('14:31'), bar('14:32', o=12, h=12.5, l=11.5, c=12.2), bar('14:33', o=12.2, h=13.2, l=12, c=13)]
+        result = evaluate(bs, [setup(bs[0])], cost_bps=0)
+        trade = result['trades'][0]
+        self.assertAlmostEqual(trade['planned_rr'], (13 - 11.1) / (11.1 - 9))
+        self.assertAlmostEqual(trade['fill_rr'], (13 - 12) / (12 - 9))
+        self.assertLess(trade['fill_rr'], trade['planned_rr'])
+        self.assertAlmostEqual(trade['entry_gap_slippage_dollars'], 0.9)
+        self.assertAlmostEqual(trade['exit_gap_slippage_dollars'], 0.0)
+        self.assertAlmostEqual(trade['gap_slippage_dollars'], 0.9)
+        self.assertAlmostEqual(result['summary']['total_gap_slippage_dollars'], 0.9)
+        self.assertAlmostEqual(result['summary']['mean_planned_rr'], trade['planned_rr'])
+        self.assertAlmostEqual(result['summary']['mean_fill_rr'], trade['fill_rr'])
+
+        # Exit gap past stop on subsequent bar
+        bs_exit_gap = [bar('14:31'), bar('14:32', o=11.1, h=11.5, l=10.8, c=11.2), bar('14:33', o=8.5, h=9.2, l=8.0, c=8.6)]
+        trade2 = evaluate(bs_exit_gap, [setup(bs_exit_gap[0])], cost_bps=0)['trades'][0]
+        self.assertAlmostEqual(trade2['entry_gap_slippage_dollars'], 0.0)
+        self.assertAlmostEqual(trade2['exit_gap_slippage_dollars'], 0.5)
+        self.assertAlmostEqual(trade2['gap_slippage_dollars'], 0.5)
+
 if __name__=='__main__':unittest.main()
