@@ -24,3 +24,21 @@ Every card now explicitly labels `research_conclusion` as source-grounded paraph
 - Cross-instrument, session, corporate-action and cost-aware out-of-sample validation; known SOXL days used during design are not blind evaluation.
 
 This audit prioritizes useful missing foundations and safety boundaries, not an assertion that all PA knowledge has now been collected. A card is a research entry, not an automatic development ticket or a validated trading recommendation.
+
+## 2026-12-04 expansion: 44 -> 56 cards (26 -> 29 sources)
+
+Following the 2026-11-18 backlog above, 12 additional curated cards were added to `knowledge/concepts.json` after verifying existing reviewed PDFs/transcripts and directly reading the full text of selected public manual/glossary and OIC references:
+
+- Pattern & counting structures: `wedge` (general three-push wedge & wedge flag, explicitly kept distinct from `parabolic-wedge`), `triangle-and-ledge` (converging/expanding triangles and equal-extreme ledges), `bar-counting-h1-h4` (H1–H4 / L1–L4, ABC two-legged pullbacks, and reset boundary caveats).
+- Market cycle & channel context: `spike-and-channel`, `broad-channel`, `small-pullback-trend`, `always-in-flip`.
+- Execution, magnet & cross-instrument boundaries: `range-location-blsh` (Buy Low / Sell High / Scalp and avoiding the middle third), `limit-vs-stop-market`, `magnets-and-vacuum`, `disappointment-and-management` (disappointment breakeven exit, scalp-vs-swing trade-offs, trailing stops), and `stocks-gap-and-options-bridge` (US equity overnight gaps rewriting actual risk, daily-reset 3x ETF compounding divergence, LEAPS/OCC corporate-action cycles, and debit vertical spread payoff caps/pin risk).
+- Source review updates: added `brooks-stop-orders`, `oic-bull-call-spread`, and `oic-leaps` (full page text read 2026-12-04); expanded `brooks-ten` to full-page-text review and `brooks-glossary-selected` to include `disappointment bar`, `High/Low 1-4`, `scalp`/`swing trade`/`scratch`, `Small Pullback Bull/Bear Trend`, `spike and channel`, `stair`/`shrinking stairs`, `trailing a stop`, `vacuum`, and `wedge flag`/`wedge reversal`.
+- Code mapping boundaries: `wedge` maps strictly to `pa_lens/advanced.py` (`AdvancedDetector._wedge; AdvancedDetector._wedge_lifecycle`, `experimental_candidate_only`), without conflating generic three-push pivots with `parabolic-wedge` (`not_implemented`). `magnets-and-vacuum` maps only to level enumeration in `pa_lens/context_summary.py` (`_level_candidates; _key_levels`, `experimental_observation_only`) with no vacuum detection. The remaining 10 new cards are explicitly `not_implemented` in `pa_lens/` (`bar-counting-h1-h4` notes that `AdvancedDetector._attempts` stops at strict H1/H2/L1/L2 and skips outside bars).
+
+## Remaining boundaries after the 56-card pass
+
+- Counting/reset edge cases (`bar-counting-h1-h4`): public sources still leave exact reset triggers (1-tick extreme break vs close break vs minimum swing distance), equal highs/lows, outside-bar intrabar paths, and multi-level ABC leg boundaries unresolved without independent chart annotations.
+- Context/channel calibration: objective thresholds separating `tight-channel`, `small-pullback-trend`, `broad-channel`, `always-in-flip`, and `spike-and-channel` stages across 1-minute, 5-minute, and daily bars remain uncalibrated.
+- Execution/order-regime boundaries: `limit-vs-stop-market`, `range-location-blsh`, `disappointment-and-management`, and `magnets-and-vacuum` remain conceptual or level-listing guidance; queue position, limit non-fills, and break-even/trailing triggers require independent cost-aware evaluation.
+- Options & overnight gap mechanics (`stocks-gap-and-options-bridge`): bid-ask spread width, simultaneous two-leg spread fills, early assignment on ex-dividend dates, LULD/auction rules, and out-of-sample PA-to-options mapping remain unverified in historical OHLCV datasets.
+- Media & course coverage: paid Brooks chapters remain unreviewed, and the 5 public video samples remain caption-plus-sampled-frame reviews (0/5 continuous audiovisual reviews).

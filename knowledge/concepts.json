@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-11-18",
+  "updated_at": "2026-12-04",
   "scope": "Curated research subset, not exhaustive and not detector coverage.",
   "sources": [
     {
@@ -97,10 +97,10 @@
       "id": "brooks-ten",
       "title": "10 Best Price Action Trading Patterns",
       "url": "https://www.brookstradingcourse.com/price-action/10-best-price-action-trading-patterns/",
-      "reviewed_at": "2026-11-18",
-      "review_method": "indexed_substantive_text",
-      "review_scope": "Introduction, MTR, final flags, breakouts, H2/L2",
-      "limitations": "Not all sections or charts read; not exhaustive counting rules.",
+      "reviewed_at": "2026-12-04",
+      "review_method": "full_page_text",
+      "review_scope": "Full article text read: Introduction, MTR, final flags, breakouts, H2/L2, wedges, channels, measured moves, trading range reversals, opening reversals, and magnets; chart images not separately inspected.",
+      "limitations": "Chart images and embedded references not separately inspected; illustrative percentages are teaching heuristics, not calibrated probabilities.",
       "license_status": "publicly_accessible_not_assumed_open_license"
     },
     {
@@ -297,9 +297,9 @@
       "id": "brooks-glossary-selected",
       "title": "Brooks glossary: selected foundational entries",
       "url": "https://www.brookstradingcourse.com/price-action-trading-terms-glossary/",
-      "reviewed_at": "2026-11-18",
+      "reviewed_at": "2026-12-04",
       "review_method": "selected_page_sections",
-      "review_scope": "Official HTML fetched and selected definitions read: always in, breakout/mode, follow-through, ii/ioi, micro/tight channel, pullback, ledge, tight trading range, swing high/low and HH/HL/LH/LL, trend/channel lines, wedge and three pushes.",
+      "review_scope": "Official HTML fetched and selected definitions read: always in (AIL/AIS), bar pullback, bull/bear reversal, disappointment bar, follow-through, High/Low 1-4, ii/ioi, ledge, micro/tight channel, pullback, scalp/swing trade/scratch, second entry/signal, Small Pullback Bull/Bear Trend, spike and channel, stair/shrinking stairs, swing high/low and HH/HL/LH/LL, test, three pushes, tight trading range, trading range, trailing a stop, trend/channel lines, vacuum, and wedge/wedge flag/wedge reversal.",
       "limitations": "Not a full-page or audiovisual review; definitions do not establish complete algorithms. Historical point/tick examples not transferred to SOXL.",
       "license_status": "publicly_accessible_not_assumed_open_license"
     },
@@ -351,6 +351,36 @@
       "review_method": "official_transcript_read",
       "review_scope": "Both official transcript parts returned through search read by research contributor; direct open 403.",
       "limitations": "Video not watched; charts not checked.",
+      "license_status": "publicly_accessible_not_assumed_open_license"
+    },
+    {
+      "id": "brooks-stop-orders",
+      "title": "Beginners should enter with stop orders",
+      "url": "https://www.brookstradingcourse.com/how-to-trade-manual/stop-orders/",
+      "reviewed_at": "2026-12-04",
+      "review_method": "full_page_text",
+      "review_scope": "Full article text read: 40-60 rule, stop-order market vs limit-order market, scaling in ranges/channels with limit orders, probability vs risk/reward tradeoffs.",
+      "limitations": "Chart images not separately inspected; illustrative probabilities are teaching heuristics, not validated on SOXL.",
+      "license_status": "publicly_accessible_not_assumed_open_license"
+    },
+    {
+      "id": "oic-bull-call-spread",
+      "title": "OIC Bull Call Spread (Debit Call Spread)",
+      "url": "https://www.optionseducation.org/strategies/all-strategies/bull-call-spread-debit-call-spread",
+      "reviewed_at": "2026-12-04",
+      "review_method": "full_page_text",
+      "review_scope": "Full OIC strategy specification read: debit vertical call spread structure, capped maximum gain, limited maximum loss (net debit), time decay, and expiration assignment/pin risk near short strike.",
+      "limitations": "Educational payoff mechanics only; does not model equity/ETF bid-ask spreads, early assignment on ex-dividend dates, or specific SOXL fills.",
+      "license_status": "publicly_accessible_not_assumed_open_license"
+    },
+    {
+      "id": "oic-leaps",
+      "title": "OIC LEAPS and Expiration Cycles FAQ",
+      "url": "https://www.optionseducation.org/referencelibrary/faq/leaps-and-expiration-cycles",
+      "reviewed_at": "2026-12-04",
+      "review_method": "full_page_text",
+      "review_scope": "Full OIC FAQ text read: option expiration cycles, LEAPS listing timing, calendar-spread/short-call coverage rules, and OCC corporate-action (split/spin-off) contract adjustment mechanics.",
+      "limitations": "General OCC/OIC reference rules; contract liquidity, margin, and issuer-specific terms vary.",
       "license_status": "publicly_accessible_not_assumed_open_license"
     }
   ],
@@ -3176,6 +3206,1090 @@
           "任何加仓前重算组合风险和现金流；固定最大规模/次数，政策分别测试，默认不自动补亏损仓。"
         ],
         "warning": "Project synthesis, not author-prescribed numerical rules."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "wedge",
+      "title": "Wedge and wedge flag / 常规三推楔形与楔形旗形",
+      "aliases": [
+        "wedge",
+        "wedge top",
+        "wedge bottom",
+        "wedge flag",
+        "wedge reversal",
+        "three pushes",
+        "楔形",
+        "常规楔形",
+        "三推楔形",
+        "楔形顶",
+        "楔形底",
+        "楔形旗形",
+        "三推"
+      ],
+      "related_search_terms": [
+        "parabolic wedge",
+        "抛物线楔形",
+        "shrinking stairs",
+        "H3",
+        "L3"
+      ],
+      "category": "patterns",
+      "tradition": "Brooks",
+      "summary": "广义楔形指斜向推进的至少三推结构（常伴随收敛趋势线与通道线，但第三推不必超越第二推，也不要求几何完美收敛）；作顺势回调旗形（如H3/L3）时常看重首次顺势信号，作大背景楔形顶/底反转（wedge reversal）且逆势时通常需更强信号或二次确认。",
+      "research_conclusion": "广义楔形指斜向推进的至少三推结构（常伴随收敛趋势线与通道线，但第三推不必超越第二推，也不要求几何完美收敛）；作顺势回调旗形（如H3/L3）时常看重首次顺势信号，作大背景楔形顶/底反转（wedge reversal）且逆势时通常需更强信号或二次确认。",
+      "context": "与极紧加速通道高潮中的抛物线楔形（parabolic-wedge）不同；楔形旗形本质是逆向小三推回调并预期原趋势恢复，而大级别楔形反转需结合左侧位置与支撑阻力。",
+      "counterexample": "普通三推形态在强趋势中可连续演化为四推、五推或更大级别楔形并继续原趋势；开盘或区间中未经确认的三推低点/高点不自动保证波段反转（如Patterns on the Open第31页失败楔底）。",
+      "causal_constraints": [
+        "每个方向性推动与中间反向摆动须在右侧确认收盘后才冻结时间戳，禁止把未确认极值回填成当时信号。",
+        "须将工程三推候选与抛物线加速楔形、完整MTR或实盘交易指令严格分离，不将三推计数等同盈利胜率。"
+      ],
+      "open_questions": [
+        "三推向四推/五推演进的重置边界、最小回撤幅度及斜率收敛容差在不同标的与周期下如何统一标定。",
+        "顺势楔形旗形与逆势楔形反转在何种客观背景阈值下应切换首次/二次入场门槛。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "experimental_candidate_only",
+      "sources": [
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "wedge; wedge flag; wedge reversal; three pushes",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ten",
+          "locator": "Wedges: three pushes up or down",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-open",
+          "locator": "PDF pages 9, 18, 29, 31, 34",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-big-bars",
+          "locator": "PDF pages 9–10, 12–13",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "parabolic-wedge",
+        "major-trend-reversal",
+        "pullback-flag",
+        "swing-structure",
+        "bar-counting-h1-h4"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "experimental_candidate_only",
+        "files": [
+          {
+            "path": "pa_lens/advanced.py",
+            "symbols": "AdvancedDetector._wedge; AdvancedDetector._wedge_lifecycle",
+            "sha256": "05043435dd73e6ea9f54fbf3ea5a18ece904055829bd6888fd1f310834bd2742"
+          }
+        ],
+        "limits": "Five-pivot alternating three-push candidate (three_push_wedge) and counter-swing break lifecycle only; does not require geometric line convergence, separate wedge flag vs wedge reversal, or implement parabolic acceleration (parabolic-wedge).",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "每个方向性推动与中间反向摆动须在右侧确认收盘后才冻结时间戳，禁止把未确认极值回填成当时信号。",
+          "须将工程三推候选与抛物线加速楔形、完整MTR或实盘交易指令严格分离，不将三推计数等同盈利胜率。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "spike-and-channel",
+      "title": "Spike and channel / 脉冲与通道",
+      "aliases": [
+        "spike and channel",
+        "spike & channel",
+        "脉冲与通道",
+        "急冲与通道",
+        "突破转通道"
+      ],
+      "related_search_terms": [
+        "market cycle",
+        "市场周期",
+        "tight channel",
+        "broad channel"
+      ],
+      "category": "context",
+      "tradition": "Brooks",
+      "summary": "脉冲与通道指趋势以强势突破或连续趋势条快速推进（Spike）开局，在出现首个实质回调后转入动能减弱、出现双向交易与重叠的通道阶段（Channel），并常随双向交易增多而演化为交易区间。",
+      "research_conclusion": "脉冲与通道指趋势以强势突破或连续趋势条快速推进（Spike）开局，在出现首个实质回调后转入动能减弱、出现双向交易与重叠的通道阶段（Channel），并常随双向交易增多而演化为交易区间。",
+      "context": "承接市场周期的阶段演进：脉冲阶段偏向单边停损入场，进入通道阶段后回调加深且双向交易增多，部分结构逐步过渡为宽通道或斜向区间。",
+      "counterexample": "强势突破脉冲后若回调极深或直接跌破脉冲起点，则可能演变为失败突破或交易区间，而非顺畅通道延续；反之，通道阶段也可能再次爆发新一轮突破脉冲。",
+      "causal_constraints": [
+        "脉冲向通道的阶段切换只能在首个回调形成并收盘确认后标注，不得用后来形成的通道斜率回改早先脉冲条标签。",
+        "脉冲起点与通道边界须在观察时点冻结，禁止事后根据最终回撤深度重新挑选脉冲起止。"
+      ],
+      "open_questions": [
+        "通道起点作为后续回调测试参考区的触及条件与先决概率，以及通道转入水平区间的量化边界。",
+        "脉冲后首次回调多深仍属有效通道延续、多深构成突破失败的跨周期阈值。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "spike and channel",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ranges",
+          "locator": "Market cycles between trends and trading ranges",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-big-bars",
+          "locator": "PDF page 9 (Spike and Channel bull trend day)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-12a",
+          "locator": "Captions 00:00–02:38,26:23–29:20; sampled frames 02:30,28:20",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "market-cycle",
+        "tight-channel",
+        "broad-channel",
+        "breakout-follow-through",
+        "pullback-flag"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No compound spike-to-channel progression lifecycle in audited code; Engine._context (20-bar efficiency) and StructureDetector._tight track isolated context and tight-channel subsets only.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "脉冲向通道的阶段切换只能在首个回调形成并收盘确认后标注，不得用后来形成的通道斜率回改早先脉冲条标签。",
+          "脉冲起点与通道边界须在观察时点冻结，禁止事后根据最终回撤深度重新挑选脉冲起止。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "broad-channel",
+      "title": "Broad channel / 宽通道",
+      "aliases": [
+        "broad channel",
+        "broad bull channel",
+        "broad bear channel",
+        "宽通道",
+        "宽幅通道",
+        "宽牛通道",
+        "宽熊通道"
+      ],
+      "related_search_terms": [
+        "tight channel",
+        "紧通道",
+        "stair",
+        "trending trading ranges"
+      ],
+      "category": "context",
+      "tradition": "Brooks",
+      "summary": "宽通道是包含较深回调、较多重叠K线与双向交易的倾斜趋势通道（常呈阶梯式推进），与紧通道明显不同；虽整体仍具偏置斜率，但因假突破频繁且边界更接近倾斜交易区间，交易者往往既顺势接回调，也在通道极值处高抛低吸或配合宽止损与分批加仓剥头皮。",
+      "research_conclusion": "宽通道是包含较深回调、较多重叠K线与双向交易的倾斜趋势通道（常呈阶梯式推进），与紧通道明显不同；虽整体仍具偏置斜率，但因假突破频繁且边界更接近倾斜交易区间，交易者往往既顺势接回调，也在通道极值处高抛低吸或配合宽止损与分批加仓剥头皮。",
+      "context": "相对于紧通道而言，宽通道允许深幅回撤（如达到前腿约50%高度）而不立即终结趋势；作者建议在无法确定通道是否足够宽阔时，先按紧通道处理而只顺势交易。",
+      "counterexample": "宽牛通道虽看似仍在创新高，但约75%概率会跌破多头趋势线转为区间或反转（见10 Best Patterns Channels节）；反之，在看似宽通道的强紧通道里逆势高抛低吸会承受连续亏损。",
+      "causal_constraints": [
+        "宽通道与紧通道须用可观察的回撤深度、重叠度与斜率指标分别判定，不得将range_or_transition默认等同宽通道。",
+        "通道内出现逆向破线仅记录结构变化，不事后重画早先冻结的通道边界。"
+      ],
+      "open_questions": [
+        "区分紧通道与宽通道的客观回撤比例、重叠bar占比与时间尺度依赖性阈值。",
+        "宽通道内逆势高抛低吸相比纯顺势回调策略在扣费与滑点后的净期望差异。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-china-1",
+          "locator": "Q2/Q5/Q6 (broad channel two-sided trading and tight-vs-broad boundary)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "stair; tight channel",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ten",
+          "locator": "Channels",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-big-bars",
+          "locator": "PDF page 16 (TR or bull channel)",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "tight-channel",
+        "market-cycle",
+        "range-location-blsh",
+        "trend-channel-lines",
+        "spike-and-channel"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "Broad channels are explicitly unimplemented (listed incomplete in docs/COVERAGE.md); Engine._context groups low-efficiency segments as range_or_transition without broad-channel boundaries or stair swings.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "宽通道与紧通道须用可观察的回撤深度、重叠度与斜率指标分别判定，不得将range_or_transition默认等同宽通道。",
+          "通道内出现逆向破线仅记录结构变化，不事后重画早先冻结的通道边界。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "small-pullback-trend",
+      "title": "Small pullback trend / 小回调强趋势",
+      "aliases": [
+        "small pullback trend",
+        "Small Pullback Bull Trend",
+        "Small Pullback Bear Trend",
+        "小回调趋势",
+        "小回调强趋势"
+      ],
+      "related_search_terms": [
+        "tight channel",
+        "micro channel",
+        "紧通道",
+        "微通道",
+        "Always In"
+      ],
+      "category": "context",
+      "tradition": "Brooks",
+      "summary": "小回调强趋势指回调幅度很小且通常仅持续1至3根K线的强趋势；即便期间出现超过10根K线的横向紧区间停顿，只要回撤幅度很小且未深度回吐前段推进，整体仍属于高持久性的单边强趋势形态。",
+      "research_conclusion": "小回调强趋势指回调幅度很小且通常仅持续1至3根K线的强趋势；即便期间出现超过10根K线的横向紧区间停顿，只要回撤幅度很小且未深度回吐前段推进，整体仍属于高持久性的单边强趋势形态。",
+      "context": "处于强趋势与紧通道谱系中，在更高时间周期往往表现为连续突破；在此类背景下早期逆势抓顶底通常面对极低的顺向延续概率。",
+      "counterexample": "交易区间内的强势单腿常制造“小回调趋势”错觉，诱使交易者在顶部追买或底部追空后迅速反包失败（见10 Best Patterns 交易区间反转节）；此外连续强小条推进在极度延伸后仍可突发高潮反转。",
+      "causal_constraints": [
+        "须同时约束回调幅度（相对前腿或ATR）与持续时间，不得仅凭连续几根同色K线就永久锁定单边趋势。",
+        "判定回调幅度“很小”只能参照当时已发生的摆动幅度，禁止用事后走出的总波幅倒推先前回调比例。"
+      ],
+      "open_questions": [
+        "超过10根横盘紧区间何时仍属小回调趋势中继、何时已演变为独立双向区间，尚无统一数值边界。",
+        "在SOXL等高波动日内/日线标的上，横盘消化时间与允许最大回撤比例如何跨周期标定。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "Small Pullback Bull Trend; Small Pullback Bear Trend; tight channel",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-china-1",
+          "locator": "Q5 (tight channel as higher-timeframe breakout and difficulty of countertrend profits)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ten",
+          "locator": "Trading range reversals (erroneously assuming a small-pullback leg inside a range)",
+          "support_role": "counterexample_support"
+        }
+      ],
+      "related": [
+        "tight-channel",
+        "micro-channel",
+        "broad-channel",
+        "always-in",
+        "pullback-flag"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No dedicated Small Pullback Trend detector; StructureDetector._tight (8-bar proxy) and ObservationDetector micro_channel (>=4 bars) do not classify multi-leg small-pullback or >10-bar tight-flag continuations.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "须同时约束回调幅度（相对前腿或ATR）与持续时间，不得仅凭连续几根同色K线就永久锁定单边趋势。",
+          "判定回调幅度“很小”只能参照当时已发生的摆动幅度，禁止用事后走出的总波幅倒推先前回调比例。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "triangle-and-ledge",
+      "title": "Triangle, expanding triangle and ledge / 收敛与扩张三角及水平台阶",
+      "aliases": [
+        "triangle",
+        "expanding triangle",
+        "ledge",
+        "bull ledge",
+        "bear ledge",
+        "三角形",
+        "收敛三角",
+        "扩张三角",
+        "喇叭口",
+        "水平台阶",
+        "平台"
+      ],
+      "related_search_terms": [
+        "wedge",
+        "ii",
+        "tight trading range",
+        "major trend reversal",
+        "突破模式"
+      ],
+      "category": "patterns",
+      "tradition": "Brooks",
+      "summary": "收敛三角在Brooks体系中常等同横向三推（如H3/L3）的突破模式旗形；扩张三角呈连续更高高点与更低低点的扩大摆动，常与重大趋势反转重叠（如扩张三角底常对应低低点MTR）；水平台阶（Ledge）指由两根及以上几乎相同低点（牛台阶）或相同高点（熊台阶）构成的小型水平区间。",
+      "research_conclusion": "收敛三角在Brooks体系中常等同横向三推（如H3/L3）的突破模式旗形；扩张三角呈连续更高高点与更低低点的扩大摆动，常与重大趋势反转重叠（如扩张三角底常对应低低点MTR）；水平台阶（Ledge）指由两根及以上几乎相同低点（牛台阶）或相同高点（熊台阶）构成的小型水平区间。",
+      "context": "三角、楔形与最终旗形常在同一段双向盘整中重叠；水平台阶因多个相同极值聚集流动性与保护单，常引发刺破测试或短线双向博弈。",
+      "counterexample": "扩张三角的每次新高或新低突破极易迅速失败并反向测试另一端；水平台阶短暂跌破或突破后常立即收回，不自动构成趋势突破。",
+      "causal_constraints": [
+        "收敛或扩张边界须用当时已右侧确认的摆动点冻结，不得在形成完成后回改初始边界线。",
+        "水平台阶的“相同极值”容差须按tick或ATR提前固定，不得事后放宽以凑出台阶形态。"
+      ],
+      "open_questions": [
+        "收敛三角、扩张三角与常规三推楔形在斜率与对称性上的互斥或重叠归类规则。",
+        "水平台阶的最小K线数量、等值容差及破位后快速收回窗口如何在分钟与日线尺度标定。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "ledge; three pushes; wedge; tight trading range",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ten",
+          "locator": "Major trend reversals (Expanding Triangle Bottom as LL MTR); High 2 bull flags and Low 2 bear flags; Wedges: three pushes up or down",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "wedge",
+        "tight-trading-range",
+        "major-trend-reversal",
+        "inside-sequences",
+        "magnets-and-vacuum"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No converging triangle, expanding triangle, or equal-extreme ledge detector in audited code; ii/ioi, three_push_wedge, and tight_trading_range only observe partial overlap or swing subsets.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "收敛或扩张边界须用当时已右侧确认的摆动点冻结，不得在形成完成后回改初始边界线。",
+          "水平台阶的“相同极值”容差须按tick或ATR提前固定，不得事后放宽以凑出台阶形态。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "always-in-flip",
+      "title": "Always In persistence and flip / Always In 方向维持与翻转证据",
+      "aliases": [
+        "always in flip",
+        "AIL flip",
+        "AIS flip",
+        "Always In 翻转",
+        "Always In 维持",
+        "多空主导切换",
+        "AIS转AIL",
+        "AIL转AIS"
+      ],
+      "related_search_terms": [
+        "Always In",
+        "AIL",
+        "AIS",
+        "major trend reversal",
+        "always-in"
+      ],
+      "category": "foundations",
+      "tradition": "Brooks",
+      "summary": "一旦进入Always In Long或Always In Short，在向相反方向出现明确脉冲与跟随（或完成反转结构）之前，反向运动仍更可能只是原趋势旗形而非趋势翻转；翻转通常需要足够强度的反向突破（例如强势反向惊喜条、连续趋势条或突破前重要摆动与均线结构）来建立新方向信心。",
+      "research_conclusion": "一旦进入Always In Long或Always In Short，在向相反方向出现明确脉冲与跟随（或完成反转结构）之前，反向运动仍更可能只是原趋势旗形而非趋势翻转；翻转通常需要足够强度的反向突破（例如强势反向惊喜条、连续趋势条或突破前重要摆动与均线结构）来建立新方向信心。",
+      "context": "是对基础概念 always-in 的状态转换补充；即使局部出现反向大条促使原顺势持仓减仓或失望离场，只要Always In假设尚未翻转，交易者仍倾向等待顺原方向二次入场，而非立即盲目反手。",
+      "counterexample": "单根大反向K线或短暂反弹若缺少后续跟随，常在数根内演化为原趋势旗形（如Advanced Big Bar Techniques第19页Sell The Close空头短暂失望退出后仍维持Always In Short并再次做空），而非真正方向翻转。",
+      "causal_constraints": [
+        "方向维持与翻转判决须严格基于截至当前已收盘K线，禁止因日末走出大反转而倒标盘中普通反弹为翻转时刻。",
+        "未出现满足翻转阈值的反向脉冲前，不得将区间或通道内的常规回调标记为Always In切换。"
+      ],
+      "open_questions": [
+        "Always In 翻转所需最小反向脉冲强度（连续趋势条数、突破摆动点或收盘位置）在不同周期下如何无主观量化。",
+        "何时应保持“方向不确定/非Always In状态”而非强行二分为AIL或AIS。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "always in; Always In Long; Always In Short; bull reversal; bear reversal",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-big-bars",
+          "locator": "PDF pages 12 (Always In Short from 1 big bear bar), 19 (disappointed bears exiting while still Always In Short)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-12a",
+          "locator": "Captions 02:38–11:17; sampled frames 07:10,10:40",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "always-in",
+        "market-cycle",
+        "surprise-bar",
+        "major-trend-reversal",
+        "breakout-follow-through"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No Always-In state persistence or flip-evidence detector implemented; Engine._context 20-bar efficiency and StructureDetector mtr_development do not model AIL/AIS persistence or flips.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "方向维持与翻转判决须严格基于截至当前已收盘K线，禁止因日末走出大反转而倒标盘中普通反弹为翻转时刻。",
+          "未出现满足翻转阈值的反向脉冲前，不得将区间或通道内的常规回调标记为Always In切换。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "range-location-blsh",
+      "title": "Range location: BLSHS / 交易区间位置法则（低买高卖与中段回避）",
+      "aliases": [
+        "BLSHS",
+        "Buy Low Sell High",
+        "Buy Low Sell High Scalp",
+        "scalp in middle",
+        "交易区间位置法则",
+        "低买高卖",
+        "区间中部回避",
+        "高抛低吸"
+      ],
+      "related_search_terms": [
+        "tight trading range",
+        "trading range",
+        "交易区间",
+        "limit order",
+        "fade"
+      ],
+      "category": "foundations",
+      "tradition": "Brooks",
+      "summary": "当市场处于交易区间时，多空在均衡区上下试探且多数突破尝试（教学经验约80%）会失败；因此核心操作法则是BLSHS（低买、高卖、剥头皮）：在区间下三分之一区域买入或空头止盈，在上三分之一区域卖出或多头止盈，并尽量回避区间中部三分之一（灰色不确定区）的追单与停损入场。",
+      "research_conclusion": "当市场处于交易区间时，多空在均衡区上下试探且多数突破尝试（教学经验约80%）会失败；因此核心操作法则是BLSHS（低买、高卖、剥头皮）：在区间下三分之一区域买入或空头止盈，在上三分之一区域卖出或多头止盈，并尽量回避区间中部三分之一（灰色不确定区）的追单与停损入场。",
+      "context": "强调区间相对位置（Location）对胜率与赔率的关键约束；当紧区间过窄（例如总高度仅约两倍剥头皮目标空间）时，即便靠近边缘也缺乏足够空间，多数交易者应等待突破。",
+      "counterexample": "区间顶部的强阳线买方真空与底部的强阴线卖方真空最容易诱使交易者在极值顺势追单；但当区间持续足够久后一旦出现带强跟随的真正突破，机械执行低买高卖逆势挂单会遭遇单边趋势亏损。",
+      "causal_constraints": [
+        "区间上下边界与三等分位置必须在K线实时已知前提下计算并冻结，不得用日后才走出的全天极值倒推早盘区间位置。",
+        "80%突破失败率属于作者教学启发式，不得直接当作任何具体股票或SOXL的已验证统计胜率。"
+      ],
+      "open_questions": [
+        "交易区间上下界何时随新摆动动态拓宽、何时认定区间已被有效突破并切换至趋势规则。",
+        "区间中部禁止新开仓与已有边缘头寸在中部兑现剥头皮利润在系统状态机中如何严格分离。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-ranges",
+          "locator": "In trading range, buy low, sell high, scalp; Most breakout attempts fail; Tight Trading Ranges",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-china-1",
+          "locator": "Q2/Q6 (BLSHS in trading range and fading prior extreme sweeps)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ten",
+          "locator": "Trading range reversals",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "tight-trading-range",
+        "market-cycle",
+        "limit-vs-stop-market",
+        "magnets-and-vacuum",
+        "second-leg-trap"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No trading-range thirds (top/middle/bottom) location classifier or BLSHS filter implemented; Engine.update and ObservationDetector.update only track frozen 10/20-bar range bounds and breakouts.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "区间上下边界与三等分位置必须在K线实时已知前提下计算并冻结，不得用日后才走出的全天极值倒推早盘区间位置。",
+          "80%突破失败率属于作者教学启发式，不得直接当作任何具体股票或SOXL的已验证统计胜率。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "limit-vs-stop-market",
+      "title": "Limit-order vs stop-order market / 限价单市场与突破停损单市场边界",
+      "aliases": [
+        "limit order market",
+        "stop order market",
+        "limit vs stop",
+        "限价单市场",
+        "停损单市场",
+        "突破单与限价单",
+        "stop entry vs limit fade"
+      ],
+      "related_search_terms": [
+        "order trigger fill",
+        "stop entry",
+        "scaling in",
+        "BLSHS"
+      ],
+      "category": "execution_context",
+      "tradition": "Brooks",
+      "summary": "Brooks将盘面决策环境划分为停损单市场（Stop Order Market）与限价单市场（Limit Order Market）：每笔停损突破入场的对手方往往对应限价单。在强突破或紧通道中停损顺势单占优（高胜率但结构止损较远）；在交易区间或宽通道中，经验交易者常使用限价单在极值区逆势挂单并配合宽止损与分批加仓剥头皮，而多数一般或初级交易者仍应坚持使用停损单等待方向确认。",
+      "research_conclusion": "Brooks将盘面决策环境划分为停损单市场（Stop Order Market）与限价单市场（Limit Order Market）：每笔停损突破入场的对手方往往对应限价单。在强突破或紧通道中停损顺势单占优（高胜率但结构止损较远）；在交易区间或宽通道中，经验交易者常使用限价单在极值区逆势挂单并配合宽止损与分批加仓剥头皮，而多数一般或初级交易者仍应坚持使用停损单等待方向确认。",
+      "context": "连接市场周期背景与订单类型选择；限价单逆势均值回归（需承受加仓与浮亏）与停损单顺势确认属于风险分布与管理要求截然不同的两套交易结构。",
+      "counterexample": "在紧交易区间或坏旗形内持续用停损单追高杀跌极易连续止损；反之，在真正起飞的强突破趋势中用限价单逆势高抛低吸并不断加仓，会面临极严重的单边风险。",
+      "causal_constraints": [
+        "停损单市场与限价单市场判别规则及回测撮合假设须事先锁定，不得事后按结果挑选对当次最有利的下单方式。",
+        "限价单回测必须显式建模触及与队列不成交风险，不能假设价格摸到限价就一定足额成交。"
+      ],
+      "open_questions": [
+        "如何用客观重叠率、斜率与跟随质量指标界定当前行情已从停损单市场切换至限价单市场。",
+        "限价单逆势剥头皮及加仓在美股与ETF点差、手续费及跳空条件下的真实尾部回撤分布。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-stop-orders",
+          "locator": "Either stop order market or limit order market; High probability is easier to manage",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ranges",
+          "locator": "Tight Trading Ranges (stop entries in broad range vs limit orders and scaling in tight range)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-big-bars",
+          "locator": "PDF page 22 (stop-order vs limit-order 50/50 split on bad flags)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "sec-orders",
+          "locator": "Market/Limit/Stop/Stop-limit sections",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "order-trigger-vs-fill",
+        "signal-entry-stop",
+        "range-location-blsh",
+        "scale-in-and-exit-policy",
+        "tight-trading-range"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No stop-order vs limit-order regime classifier or limit-fade entry simulator implemented; legacy pa_lens/replay.py evaluate models only hypothetical long-only stop-trigger entries.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "停损单市场与限价单市场判别规则及回测撮合假设须事先锁定，不得事后按结果挑选对当次最有利的下单方式。",
+          "限价单回测必须显式建模触及与队列不成交风险，不能假设价格摸到限价就一定足额成交。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "magnets-and-vacuum",
+      "title": "Magnets and vacuum test / 磁吸效应与流动性真空",
+      "aliases": [
+        "magnet",
+        "magnets",
+        "vacuum",
+        "buy vacuum",
+        "sell vacuum",
+        "vacuum test",
+        "磁吸效应",
+        "磁铁效应",
+        "流动性真空",
+        "买方真空",
+        "卖方真空",
+        "真空测试"
+      ],
+      "related_search_terms": [
+        "support resistance",
+        "支撑阻力",
+        "measured move",
+        "climax"
+      ],
+      "category": "foundations",
+      "tradition": "Brooks",
+      "summary": "磁吸位（Magnet）指前高低点、交易区间边界、趋势/通道线、量度移动目标、均线或未补缺口等易吸引价格测试的技术水平；流动性真空（Buy/Sell Vacuum）指当强多空方预期价格将快速到达下方支撑或上方阻力而暂缓在半途挂单对手盘时，价格以连续大趋势条快速被“吸”向磁吸位，随后在触及目标位时引发集中止盈与反向介入。",
+      "research_conclusion": "磁吸位（Magnet）指前高低点、交易区间边界、趋势/通道线、量度移动目标、均线或未补缺口等易吸引价格测试的技术水平；流动性真空（Buy/Sell Vacuum）指当强多空方预期价格将快速到达下方支撑或上方阻力而暂缓在半途挂单对手盘时，价格以连续大趋势条快速被“吸”向磁吸位，随后在触及目标位时引发集中止盈与反向介入。",
+      "context": "解释为何强支撑阻力或区间边缘常出现极具诱多/诱空迷惑性的大阳线或大阴线急冲，而在到达磁吸位后动能骤然停滞并触发开盘反转或区间反转。",
+      "counterexample": "快速冲向磁吸位的强趋势条既可能是到达目标即反转的真空测试，也可能是真突破启动（量度缺口延续）；不可仅因价格接近某一前高/均线或量度移动目标，就在缺乏反向信号时盲目逆势挂单。",
+      "causal_constraints": [
+        "所有候选磁吸位必须在当前K线之前已产生并冻结坐标，禁止事后在众多历史价位中挑选恰好触发反转的参考线。",
+        "到达或刺破磁吸位只记录测试观察事件，不得把“触及磁吸位”直接等同于反向建仓信号。"
+      ],
+      "open_questions": [
+        "多个候选磁吸位（如前日高低、EMA20、量度移动目标、未补缺口边缘）并存时的权重排序与有效测试区宽度。",
+        "如何依据磁吸位处的跟随与反向信号质量区分真空耗尽反转与真突破延续。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "experimental_observation_only",
+      "sources": [
+        {
+          "source_id": "brooks-ten",
+          "locator": "Magnets (support and resistance); Trading range reversals; Opening reversals",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "vacuum; test",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ranges",
+          "locator": "Most breakout attempts fail (buy/sell vacuums testing range edges)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-open",
+          "locator": "PDF pages 24, 27 (sell vacuum test of prior low / daily gap bottom)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "cme-support-resistance",
+          "locator": "Previous Highs and Lows; Trend Lines; final zones paragraph",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "support-resistance",
+        "measured-move",
+        "climax",
+        "range-location-blsh",
+        "breakout-test"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "experimental_observation_only",
+        "files": [
+          {
+            "path": "pa_lens/context_summary.py",
+            "symbols": "_level_candidates; _key_levels",
+            "sha256": "71fda569e0ee7e068656d3311a84057b70a3f7a78fc96cd53efdb4066261b435"
+          }
+        ],
+        "limits": "Enumerates candidate structural/native reference levels (SwHi/SwLo, PDH/PDL, 20B Hi/Lo, MM, EMA20/VWAP/Pivots) and close-to-level ATR distances only; does not detect buy/sell vacuum acceleration, magnet pull, or automatic reversals at magnets.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "所有候选磁吸位必须在当前K线之前已产生并冻结坐标，禁止事后在众多历史价位中挑选恰好触发反转的参考线。",
+          "到达或刺破磁吸位只记录测试观察事件，不得把“触及磁吸位”直接等同于反向建仓信号。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "disappointment-and-management",
+      "title": "Disappointment and trade management / 预期落空退出、Scalp与Swing切换及保本推进",
+      "aliases": [
+        "disappointment management",
+        "scalp vs swing",
+        "breakeven stop",
+        "trailing a stop",
+        "预期落空",
+        "保本止损",
+        "剥头皮与波段切换",
+        "持仓管理光谱",
+        "移动止损推进"
+      ],
+      "related_search_terms": [
+        "disappointment",
+        "失望退出",
+        "premise failure",
+        "scaling in",
+        "scalp",
+        "swing trade"
+      ],
+      "category": "execution_context",
+      "tradition": "Brooks",
+      "summary": "当入场后入场条或随后2–3根跟随条出现弱跟随、反向大条或陷入紧区间（Disappointment）时，Brooks概括了三种管理光谱：失望即在保本/微损处离场（功能性时间止损）、部分仓位先做剥头皮止盈而余仓保留波段止损（折中路线）、或确认核心前提未破时忽略短期失望继续持有波段；随走势推进逐步将止损移动至新确认摆动点（Trailing a stop），且一旦由波段降级为剥头皮则须同步调整目标与胜率要求。",
+      "research_conclusion": "当入场后入场条或随后2–3根跟随条出现弱跟随、反向大条或陷入紧区间（Disappointment）时，Brooks概括了三种管理光谱：失望即在保本/微损处离场（功能性时间止损）、部分仓位先做剥头皮止盈而余仓保留波段止损（折中路线）、或确认核心前提未破时忽略短期失望继续持有波段；随走势推进逐步将止损移动至新确认摆动点（Trailing a stop），且一旦由波段降级为剥头皮则须同步调整目标与胜率要求。",
+      "context": "补充 premise-failure-management 与 scale-in-and-exit-policy；聚焦建仓之后根据跟随质量在波段持有、部分兑现、保本撤退与移动止损之间动态切换的管理逻辑。",
+      "counterexample": "把正常的1–2根小回调误判为失望并过早将止损推至保本，容易在趋势真正展开前被震出（亦参见项目热门30股模拟中移动止损过早触及保本线的对照样本）；反之，突破明显陷入紧区间仍固守波段幻想则承担无效时间与回撤风险。",
+      "causal_constraints": [
+        "入场前须同时固定初始剧本（波段或剥头皮）及允许切换/保本撤退的客观条件，严禁事后挑拣最有利的退出故事。",
+        "移动止损推进（如推进至入场价或新更高低点/更低高点）只能在对应确认摆动点或收盘进展实时可知之后执行。"
+      ],
+      "open_questions": [
+        "失望降级（如连续反向重叠、十字星或跟随不足）在日线与分钟线尺度上的客观触发标准。",
+        "保本推进与移动止损在含隔夜跳空与交易成本的股票/ETF样本外窗口究竟改善还是损害风险调整后净收益。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-time-stops",
+          "locator": "Audio transcript — Time stops — different approaches (disappointed entry/follow-through bars and breakeven exit vs rigid fixed-time stops)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-scaling",
+          "locator": "BPA trading room Q&A Part 2 (Scaling in methodology; disappointment breakeven vs partial scalp vs full swing spectrum)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "disappointment bar; scalp; swing trade; trailing a stop; scratch",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-big-bars",
+          "locator": "PDF pages 17, 19 (disappointed bulls/bears exiting at entry close or breakeven)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-china-2",
+          "locator": "Q8 (deciding scalp vs swing before entry; minimum 2x actual risk for swing)",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "premise-failure-management",
+        "scale-in-and-exit-policy",
+        "actual-risk",
+        "confirmation-risk-tradeoff",
+        "breakout-follow-through"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No disappointment exit, scalp-vs-swing mode switching, or trailing/breakeven stop management implemented in pa_lens (ObservationDetector only emits weak follow-through / failed_breakout; replay.py uses fixed stop/target/expiry; dynamic-stop simulation scripts under docs/reports/ are research-only).",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "入场前须同时固定初始剧本（波段或剥头皮）及允许切换/保本撤退的客观条件，严禁事后挑拣最有利的退出故事。",
+          "移动止损推进（如推进至入场价或新更高低点/更低高点）只能在对应确认摆动点或收盘进展实时可知之后执行。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "bar-counting-h1-h4",
+      "title": "Bar counting H1–H4 / L1–L4 and ABC pullbacks / H1–H4完整计数、两段回调ABC与计数重置规则",
+      "aliases": [
+        "bar counting",
+        "H1-H4",
+        "L1-L4",
+        "H1",
+        "H3",
+        "H4",
+        "L1",
+        "L3",
+        "L4",
+        "High 1",
+        "High 3",
+        "High 4",
+        "Low 1",
+        "Low 3",
+        "Low 4",
+        "ABC pullback",
+        "ABC回调",
+        "两段回调",
+        "数K线",
+        "计数重置"
+      ],
+      "related_search_terms": [
+        "H2",
+        "L2",
+        "High 2",
+        "Low 2",
+        "second-entry",
+        "wedge",
+        "triangle"
+      ],
+      "category": "patterns",
+      "tradition": "Brooks",
+      "summary": "在牛市回调或区间底部，首次出现高点高于前一根K线的bar计为H1；若回调延续并在出现更低高点后再次出现高点高于前根K线则计为H2，第三次与第四次尝试分别为H3（常对应楔形牛旗或三角）与H4（熊势回调镜像为L1–L4）；两段式ABC回调常直接对应H2或L2顺势重启结构，而当价格突破原摆动极值并展开新一轮回调时，计数重新由1开始。",
+      "research_conclusion": "在牛市回调或区间底部，首次出现高点高于前一根K线的bar计为H1；若回调延续并在出现更低高点后再次出现高点高于前根K线则计为H2，第三次与第四次尝试分别为H3（常对应楔形牛旗或三角）与H4（熊势回调镜像为L1–L4）；两段式ABC回调常直接对应H2或L2顺势重启结构，而当价格突破原摆动极值并展开新一轮回调时，计数重新由1开始。",
+      "context": "补全并扩展仅覆盖H2/L2的 second-entry；H1–H4计数用于追踪回调内部多空尝试次数，必须结合趋势紧密度、楔形/三角形态以及更高周期结构解读。",
+      "counterexample": "连续创新高的单边推进不构成多个H计数；外包K线同时越过前高低点且OHLC无法分辨盘中先后顺序；紧交易区间内的H2或H4信号经常迅速失败，高计数本身不保证反转或趋势恢复。",
+      "causal_constraints": [
+        "逐K线计数必须仅依赖已收盘K线的高低顺序；外包K线因盘中路径未知须显式隔离或采用保守规则，禁止事后拆解未来已知点。",
+        "计数重置门槛（例如突破前摆动极值幅度、新腿成立或反向破坏条件）必须在版本中事先冻结，不可在复盘时人为重编号。"
+      ],
+      "open_questions": [
+        "公开定义中对于突破前摆动极值触发计数重置的严格口径（1 tick 越过 vs 收盘确认 vs 足够摆动幅度）仍有差异。",
+        "相等高低点（如平顶/平底K线）、连续内包/外包K线及多层嵌套ABC腿在自动化状态机中的标准边界尚未经独立标注验证。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "brooks-glossary-selected",
+          "locator": "high 1, 2, 3, or 4; low 1, 2, 3, or 4; high/low 1 or 2; bar pullback; second entry",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-ten",
+          "locator": "High 2 bull flags and Low 2 bear flags (L1/L2/L3 triangle/wedge and H1/H2/H3 bull flag progression)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-open",
+          "locator": "PDF page 18 (Low 2 example in wedge context)",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "second-entry",
+        "pullback-flag",
+        "wedge",
+        "triangle-and-ledge",
+        "candle-body-vs-range"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "AdvancedDetector._attempts (mapped on second-entry) only implements strict H1/H2/L1/L2 attempt pairs, skips outside bars, and resets on fixed expiry/reference close; H3/H4, ABC two-legged segmentation, and full Brooks reset rules are not implemented.",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "逐K线计数必须仅依赖已收盘K线的高低顺序；外包K线因盘中路径未知须显式隔离或采用保守规则，禁止事后拆解未来已知点。",
+          "计数重置门槛（例如突破前摆动极值幅度、新腿成立或反向破坏条件）必须在版本中事先冻结，不可在复盘时人为重编号。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
+      },
+      "claim_layers": {
+        "research_conclusion": "source_grounded_paraphrase",
+        "engineering_interpretation": "project_synthesis_not_author_rule",
+        "open_questions": "unverified_research_questions",
+        "general_knowledge_added_without_source": false
+      }
+    },
+    {
+      "id": "stocks-gap-and-options-bridge",
+      "title": "US equity gaps, actual risk and ETF/options bridge / 美股隔夜跳空重构实际风险及高杠杆ETF/期权映射规则",
+      "aliases": [
+        "overnight gap risk",
+        "stocks gap options bridge",
+        "LEAPS",
+        "vertical spread",
+        "debit call spread",
+        "SOXL LEAPS",
+        "隔夜跳空风险",
+        "跳空重构实际风险",
+        "高杠杆ETF映射",
+        "垂直价差",
+        "美股期权映射"
+      ],
+      "related_search_terms": [
+        "actual risk",
+        "实际风险",
+        "SOXL",
+        "每日三倍",
+        "extended hours",
+        "盘外"
+      ],
+      "category": "execution_context",
+      "tradition": "Brooks / market_mechanics",
+      "summary": "美股及盘外交易标的存在财报与宏观公告引发的隔夜跳空：停损单在跨夜跳空发生时会转为市价单并以远劣于预设止损的开盘价成交，使真实亏损超越入场结构止损并重构Actual Risk；将PA信号映射至日杠杆ETF（如SOXL追求单日300%表现，多日受复利与波动率损耗偏离）或期权结构（如LEAPS需关注上市周期与OCC公司行动调整，垂直借方价差Bull Call Spread以封顶收益换取净权利金最大亏损上限并伴随到期Short腿Pin/指派风险）时，必须重估跨夜缺口、流动性与非线性收益约束。",
+      "research_conclusion": "美股及盘外交易标的存在财报与宏观公告引发的隔夜跳空：停损单在跨夜跳空发生时会转为市价单并以远劣于预设止损的开盘价成交，使真实亏损超越入场结构止损并重构Actual Risk；将PA信号映射至日杠杆ETF（如SOXL追求单日300%表现，多日受复利与波动率损耗偏离）或期权结构（如LEAPS需关注上市周期与OCC公司行动调整，垂直借方价差Bull Call Spread以封顶收益换取净权利金最大亏损上限并伴随到期Short腿Pin/指派风险）时，必须重估跨夜缺口、流动性与非线性收益约束。",
+      "context": "衔接价格行为研究与美股正股、日3倍杠杆ETF、LEAPS远期期权及垂直价差的实际工具层边界；明确同一PA入场信号在不同金融工具上的风险结构不可简单等价迁移。",
+      "counterexample": "直接把股指期货连续交易时段的固定点位止损或3×线性回报心智套用于SOXL或LEAPS，在跨夜大幅低开、高波动震荡及期权低成交量/大点差环境下，实际滑点与净值回撤可远超原始风险预算。",
+      "causal_constraints": [
+        "美股隔夜入场/止损回放与期权建仓/移仓/平仓模拟须严格按下一交易日可执行开盘/有量价格与费用滑点核算，禁止以跳空前止损价或插值价成交。",
+        "高杠杆ETF多日路径不可按3倍线性外推，期权策略的最大亏损/收益上限、现金流回收及指派风险必须独立于标的PA信号胜率单独验证。"
+      ],
+      "open_questions": [
+        "在缺乏历史逐笔盘口报价的日线期权数据中，双腿垂直价差同步成交概率、极端点差与除息日提前行权如何稳健建模。",
+        "PA突破或双底信号向不同剩余期限（DTE）、行权价虚实度及隐含波动率环境的映射规则尚待跨标的样本外检验。"
+      ],
+      "evidence_status": "source_reviewed_unvalidated_on_soxl",
+      "implementation_status": "not_implemented",
+      "sources": [
+        {
+          "source_id": "sec-extended-hours",
+          "locator": "Overview and Risks (illiquidity, wider spreads, volatility, and news-driven gaps outside regular hours)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "sec-orders",
+          "locator": "Market/Limit/Stop/Stop-limit sections (stop orders converting to market orders across gaps)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "direxion-soxl",
+          "locator": "Investment objective and daily-target limitations (300% single-day objective, compounding divergence)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "oic-bull-call-spread",
+          "locator": "Strategy Highlights; Description; Expiration Scenarios (capped gain, net-debit max loss, time decay, short-strike expiration risk)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "oic-leaps",
+          "locator": "Expiration Cycles; Corporate Actions; Covered Call / Calendar rules",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-gaps",
+          "locator": "PDF pages 3, 7–8 (gap definition and gap-open bar mechanics)",
+          "support_role": "concept_support"
+        },
+        {
+          "source_id": "brooks-china-2",
+          "locator": "Q8 (initial risk vs actual risk mathematical distinction)",
+          "support_role": "concept_support"
+        }
+      ],
+      "related": [
+        "actual-risk",
+        "instrument-transfer-boundary",
+        "session-and-liquidity-context",
+        "order-trigger-vs-fill",
+        "gap-open",
+        "scale-in-and-exit-policy"
+      ],
+      "code_mapping": {
+        "audited_at": "2026-12-04",
+        "status": "not_implemented",
+        "files": [],
+        "limits": "No options, LEAPS, vertical spread, or leveraged-ETF overnight actual-risk bridge implemented in pa_lens (only legacy intraday OHLC gap-stop proxy in replay.py and standalone research scripts under docs/reports/).",
+        "coverage_reference": "docs/COVERAGE.md",
+        "snapshot_only": true
+      },
+      "engineering_interpretation": {
+        "status": "design_guidance_not_source_prescribed_rule",
+        "constraints": [
+          "美股隔夜入场/止损回放与期权建仓/移仓/平仓模拟须严格按下一交易日可执行开盘/有量价格与费用滑点核算，禁止以跳空前止损价或插值价成交。",
+          "高杠杆ETF多日路径不可按3倍线性外推，期权策略的最大亏损/收益上限、现金流回收及指派风险必须独立于标的PA信号胜率单独验证。"
+        ],
+        "warning": "Project synthesis, not author-prescribed numerical rules. No detector changes authorized by knowledge addition."
       },
       "claim_layers": {
         "research_conclusion": "source_grounded_paraphrase",

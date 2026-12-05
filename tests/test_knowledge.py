@@ -138,3 +138,82 @@ class KnowledgeTests(unittest.TestCase):
     def test_duplicate_constraints_consistency(self):
         self.data['concepts'][0]['engineering_interpretation']['constraints']=['different rule']
         self.assertTrue(kb.validate(self.data))
+    def test_twelve_core_pa_cards_present_and_grounded(self):
+        expected_ids={
+            'wedge','spike-and-channel','broad-channel','small-pullback-trend',
+            'triangle-and-ledge','always-in-flip','range-location-blsh',
+            'limit-vs-stop-market','magnets-and-vacuum','disappointment-and-management',
+            'bar-counting-h1-h4','stocks-gap-and-options-bridge',
+        }
+        byid={c['id']:c for c in self.data['concepts']}
+        smap={s['id']:s for s in self.data['sources']}
+        self.assertGreaterEqual(len(self.data['concepts']),56)
+        self.assertTrue(expected_ids.issubset(byid))
+        for cid in expected_ids:
+            card=byid[cid]
+            self.assertIn('/',card['title'])
+            self.assertTrue(card['aliases'])
+            self.assertTrue(card['causal_constraints'])
+            self.assertTrue(card['counterexample'].strip())
+            self.assertTrue(card['open_questions'])
+            self.assertEqual(card['research_conclusion'],card['summary'])
+            self.assertEqual(card['engineering_interpretation']['constraints'],card['causal_constraints'])
+            self.assertFalse(card['claim_layers'].get('general_knowledge_added_without_source'))
+            self.assertTrue(any(
+                r['support_role']=='concept_support' and smap[r['source_id']]['review_method']!='index_only'
+                for r in card['sources']
+            ))
+    def test_new_bilingual_aliases_retrieval(self):
+        queries=[
+            ('wedge','wedge'),
+            ('常规楔形','wedge'),
+            ('spike and channel','spike-and-channel'),
+            ('脉冲与通道','spike-and-channel'),
+            ('broad channel','broad-channel'),
+            ('宽通道','broad-channel'),
+            ('small pullback trend','small-pullback-trend'),
+            ('小回调强趋势','small-pullback-trend'),
+            ('expanding triangle','triangle-and-ledge'),
+            ('水平台阶','triangle-and-ledge'),
+            ('Always In 翻转','always-in-flip'),
+            ('BLSHS','range-location-blsh'),
+            ('低买高卖','range-location-blsh'),
+            ('限价单市场','limit-vs-stop-market'),
+            ('stop order market','limit-vs-stop-market'),
+            ('流动性真空','magnets-and-vacuum'),
+            ('vacuum test','magnets-and-vacuum'),
+            ('预期落空','disappointment-and-management'),
+            ('scalp vs swing','disappointment-and-management'),
+            ('H1-H4','bar-counting-h1-h4'),
+            ('ABC回调','bar-counting-h1-h4'),
+            ('隔夜跳空风险','stocks-gap-and-options-bridge'),
+            ('vertical spread','stocks-gap-and-options-bridge'),
+            # Existing foundation cards remain top-ranked for their canonical terms
+            ('Always In','always-in'),
+            ('实际风险','actual-risk'),
+            ('H2','second-entry'),
+        ]
+        for query,expected in queries:
+            results=kb.search(self.data,query)
+            self.assertTrue(results,f'empty search for {query}')
+            self.assertEqual(results[0]['id'],expected,f'query {query} returned {results[0]["id"]}')
+        three_push_ids=[c['id'] for c in kb.search(self.data,'三推')]
+        self.assertEqual(three_push_ids[0],'wedge')
+        self.assertIn('parabolic-wedge',three_push_ids)
+    def test_new_code_mapping_integrity(self):
+        byid={c['id']:c for c in self.data['concepts']}
+        wedge=byid['wedge']
+        self.assertEqual(wedge['implementation_status'],'experimental_candidate_only')
+        self.assertEqual(wedge['code_mapping']['files'][0]['path'],'pa_lens/advanced.py')
+        self.assertIn('AdvancedDetector._wedge',wedge['code_mapping']['files'][0]['symbols'])
+        self.assertEqual(byid['parabolic-wedge']['implementation_status'],'not_implemented')
+        mag=byid['magnets-and-vacuum']
+        self.assertEqual(mag['implementation_status'],'experimental_observation_only')
+        self.assertEqual(mag['code_mapping']['files'][0]['path'],'pa_lens/context_summary.py')
+        for cid in (
+            'spike-and-channel','broad-channel','small-pullback-trend','triangle-and-ledge',
+            'always-in-flip','range-location-blsh','limit-vs-stop-market',
+            'disappointment-and-management','bar-counting-h1-h4','stocks-gap-and-options-bridge',
+        ):
+            self.assertEqual(byid[cid]['implementation_status'],'not_implemented')
+            self.assertEqual(byid[cid]['code_mapping']['files'],[])
