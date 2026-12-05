@@ -76,3 +76,18 @@ class StructureIntegrationTests(unittest.TestCase):
         self.assertEqual(len(htf),1)
         self.assertEqual(htf[0]['anchors']['open'],20)
         self.assertEqual(htf[0]['anchors']['low'],19)
+    def test_new_family_cards_ground_safely_with_or_without_kb_expansion(self):
+        from pa_lens.explanations import FAMILY_CARDS, _CARDS, ground_event
+        wedge_ev=ground_event({'family':'three_push_wedge'})
+        self.assertIn('swing-structure',wedge_ev['knowledge_ids'])
+        self.assertNotIn('parabolic-wedge',wedge_ev['knowledge_ids'])
+        if 'wedge' in _CARDS:
+            self.assertEqual(FAMILY_CARDS['three_push_wedge'],['wedge','swing-structure'])
+        else:
+            self.assertEqual(FAMILY_CARDS['three_push_wedge'],['swing-structure'])
+        sc_ev=ground_event({'family':'spike_and_channel'})
+        self.assertTrue(sc_ev['knowledge_ids'])
+        self.assertTrue(all(cid in _CARDS for cid in sc_ev['knowledge_ids']))
+        dis_ev=ground_event({'family':'disappointment_follow_through'})
+        self.assertTrue(dis_ev['knowledge_ids'])
+        self.assertTrue(all(cid in _CARDS for cid in dis_ev['knowledge_ids']))

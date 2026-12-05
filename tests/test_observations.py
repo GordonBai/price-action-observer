@@ -95,3 +95,37 @@ class ObservationTests(unittest.TestCase):
     def test_nested_doji_compression_is_not_directional_microchannel(self):
         _,events=self.run_rows([(10,15-i,5+i,10) for i in range(5)])
         self.assertFalse(any(e['family']=='micro_channel' for e in events))
+    def test_disappointment_follow_through_on_weak_breakout_bar1_and_mirror(self):
+        base=[(10,11,9,10)]*10
+        _,e=self.run_rows(base+[(10,12,9.9,11.8),(11.8,12.5,11.1,11.3),(11.3,11.6,11.1,11.2)])
+        dis=[x for x in e if x['family']=='disappointment_follow_through']
+        self.assertEqual(len(dis),1)
+        self.assertEqual(dis[0]['direction'],'long')
+        self.assertEqual(dis[0]['status'],'observed')
+        self.assertTrue(dis[0]['anchors']['close_reverses'])
+        self.assertTrue(dis[0]['con_evidence'])
+        # Strong directional follow-through does not emit disappointment.
+        _,clean=self.run_rows(base+[(10,12,9.9,11.8),(11.8,13,11.7,12.9),(12.9,13.8,12.8,13.7)])
+        self.assertFalse(any(x['family']=='disappointment_follow_through' for x in clean))
+        # Short mirror disappointment on age 2 upper/lower tail or reverse close.
+        mirrored=[(30-o,30-l,30-h,30-c) for (o,h,l,c) in base+[(10,12,9.9,11.8),(11.8,13,11.7,12.9),(12.9,13.1,11.5,12.6)]]
+        _,me=self.run_rows(mirrored)
+        mdis=[x for x in me if x['family']=='disappointment_follow_through']
+        self.assertEqual(len(mdis),1)
+        self.assertEqual(mdis[0]['direction'],'short')
+    def test_volume_and_location_context_metadata_on_breakout_climax_and_ttr(self):
+        start=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        d=self.detector();events=[]
+        for i in range(20):
+            events.extend(d.update(Bar('TEST','1',(start+timedelta(minutes=i)).isoformat(),10,11,9,10,volume=100),'range_or_transition',1))
+        events.extend(d.update(Bar('TEST','1',(start+timedelta(minutes=20)).isoformat(),10,14.2,9.9,14.0,volume=250),'trend_up',1))
+        ttr=next(x for x in events if x['family']=='tight_trading_range')
+        bo=next(x for x in events if x['family']=='breakout_observation')
+        clx=next(x for x in events if x['family']=='climax')
+        for ev in (ttr,bo,clx):
+            self.assertIn('volume_context',ev)
+            self.assertIn('location_context',ev)
+            self.assertIn('range_location_pct',ev)
+        self.assertGreater(bo['rvol_20'],1.2)
+        self.assertTrue(bo['volume_context']['volume_confirmed'])
+        self.assertEqual(bo['location_context']['range_zone'],'top_third')

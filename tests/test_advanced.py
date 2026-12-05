@@ -122,3 +122,11 @@ class AdvancedLifecycleTests(unittest.TestCase):
         d=AdvancedDetector()
         for b in bars([10+i%4 for i in range(2000)]):d.update(b,'range_or_transition',1)
         self.assertLessEqual(len(d.wedges),20)
+    def test_attempts_and_wedges_include_two_sided_evidence_and_no_trigger(self):
+        out=self.collect(bars([15,14,13,14,14.5,13.5,14]))
+        hs=[e for e in out if e['family']=='high_attempt']
+        self.assertTrue(all(e.get('pro_evidence') and e.get('con_evidence') for e in hs))
+        self.assertTrue(all('trigger' not in e and e['probability'] is None for e in hs))
+        wedges=[e for e in self.collect(bars([10,11,13,11,10,11,14,12,11,12,13.8,12,11,9])) if e['family']=='three_push_wedge']
+        self.assertTrue(all(e.get('pro_evidence') and e.get('con_evidence') for e in wedges))
+        self.assertTrue(all('parabolic-wedge' not in e['knowledge_ids'] for e in wedges))

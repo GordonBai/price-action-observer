@@ -12,6 +12,8 @@ import hashlib
 import json
 import math
 
+from .explanations import resolve_cards
+
 VERSION='observations/0.1'
 
 class ObservationDetector:
@@ -25,6 +27,7 @@ class ObservationDetector:
         self.ema_run=0
         self.micro={'long':1,'short':1}
         self.pending=None
+        self.pending_disappointed=False
         self.range_active=False
         self.barbwire_active=False
         self.tick=getattr(config,'tick',.01)
@@ -55,14 +58,30 @@ class ObservationDetector:
         close_pos=(bar.close-bar.low)/span if span else .5
         direction='long' if bar.close>bar.open else 'short' if bar.close<bar.open else 'neutral'
         metrics={'bar_time':bar.time,'open':bar.open,'high':bar.high,'low':bar.low,'close':bar.close,'body_fraction':ratio,'close_position':close_pos}
-        def emit(family,status,side,ids,anchors,evidence):
+        window20=(prior+[bar])[-20:]
+        rvol_20=None
+        if len(window20)>=20:
+            avg_vol=sum(b.volume for b in window20)/20.0
+            if avg_vol>0:rvol_20=bar.volume/avg_vol
+        hi20=max(b.high for b in window20);lo20=min(b.low for b in window20);span20=hi20-lo20
+        range_location_pct=max(0.0,min(1.0,(bar.close-lo20)/span20)) if span20>0 else 0.5
+        range_zone='top_third' if range_location_pct>=2.0/3.0 else 'bottom_third' if range_location_pct<=1.0/3.0 else 'middle_third'
+        volume_context={'volume':bar.volume,'rvol_20':rvol_20,'volume_confirmed':(rvol_20>=1.2) if rvol_20 is not None else None}
+        location_context={'range_location_pct':range_location_pct,'range_zone':range_zone,'close_position':close_pos}
+
+        def emit(family,status,side,ids,anchors,evidence,**extra):
             raw=[stream,VERSION,bar.time,family,status,side,anchors]
+            pro_ev=extra.pop('pro_evidence',None)
+            con_ev=extra.pop('con_evidence',None)
+            if pro_ev is None:pro_ev=list(evidence)
+            if con_ev is None:con_ev=['工程近似观察；需结合区间位置与后续跟随确认']
             out.append({'id':hashlib.sha256(json.dumps(raw,sort_keys=True).encode()).hexdigest()[:20],
                 'family':family,'status':status,'direction':side,'observed_at':bar.time,
                 'confirmed_at':bar.time if status in ('confirmed','invalidated') else None,
-                'anchors':anchors,'evidence':evidence,'knowledge_ids':ids,'context':context,
+                'anchors':anchors,'evidence':evidence,'pro_evidence':pro_ev,'con_evidence':con_ev,
+                'knowledge_ids':ids,'context':context,
                 'probability':None,'rule_version':VERSION,
-                'explanation':'工程近似观察：'+'；'.join(evidence)+'。不代表交易指令、必然反转或已验证胜率。'})
+                'explanation':'工程近似观察：'+'；'.join(evidence)+'。不代表交易指令、必然反转或已验证胜率。',**extra})
         if ratio<=.2:
             emit('doji','observed','neutral',['candle-body-vs-range'],metrics,['十字/小实体：实体占全幅不超过20%；没有单独方向结论'])
         if ratio>=.65 and ((direction=='long' and close_pos>=.8) or (direction=='short' and close_pos<=.2)):
@@ -105,17 +124,17 @@ class ObservationDetector:
             has_doji=any(abs(b.close-b.open)<=.2*(b.high-b.low) for b in recent)
             anchors={'start':recent[0].time,'end':bar.time,'bars':8,'overlap_fraction':overlap,'width':width,'atr':atr,'width_atr_limit':2.5}
             if tight and not self.range_active:
-                emit('tight_trading_range','candidate','neutral',['tight-trading-range'],anchors,['8条中相邻重叠至少85%，总幅不超过2.5 ATR；紧区间工程候选'])
+                emit('tight_trading_range','candidate','neutral',['tight-trading-range'],anchors,['8条中相邻重叠至少85%，总幅不超过2.5 ATR；紧区间工程候选'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
             if tight and has_doji and not self.barbwire_active:
-                emit('barbwire','candidate','neutral',['tight-trading-range'],anchors,['紧区间候选内至少一根小实体条；铁丝网是子类，不是全部紧区间的同义词'])
+                emit('barbwire','candidate','neutral',['tight-trading-range'],anchors,['紧区间候选内至少一根小实体条；铁丝网是子类，不是全部紧区间的同义词'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
             self.range_active=tight;self.barbwire_active=tight and has_doji
         if len(prior)>=10:
             avg=sum(b.high-b.low for b in prior[-10:])/10
             if avg and span>=2*avg and ratio>=.65:
                 anchors={**metrics,'previous_10_mean_range':avg,'range_multiple':span/avg}
-                emit('surprise_bar','observed',direction,['surprise-bar'],anchors,['全幅至少此前10条均幅2倍且实体至少65%；异常条角色尚未确定'])
+                emit('surprise_bar','observed',direction,['surprise-bar'],anchors,['全幅至少此前10条均幅2倍且实体至少65%；异常条角色尚未确定'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
                 if (context=='trend_up' and direction=='long') or (context=='trend_down' and direction=='short'):
-                    emit('climax','candidate',direction,['climax'],anchors,['方向性语境中出现异常扩幅；高潮仅为候选，也可能是趋势延续'])
+                    emit('climax','candidate',direction,['climax'],anchors,['方向性语境中出现异常扩幅；高潮仅为候选，也可能是趋势延续'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
         self.ema=bar.close if self.ema is None else self.ema+(2/21)*(bar.close-self.ema)
         if self.index>=19:
             side='long' if bar.low>self.ema else 'short' if bar.high<self.ema else None
@@ -134,18 +153,31 @@ class ObservationDetector:
             long=pending['direction']=='long';level=pending['level'];age=self.index-pending['index']
             anchors={k:v for k,v in pending.items() if k!='index'}
             inside=bar.close<=level if long else bar.close>=level
-            if age>10:self.pending=None
+            if age>10:
+                self.pending=None;self.pending_disappointed=False
             elif inside:
-                emit('failed_breakout','confirmed',pending['direction'],['breakout-follow-through','premise-failure-management'],anchors,['收盘回到冻结突破位内侧；确认的是回落事实，不预测反向趋势'])
-                self.pending=None
+                emit('failed_breakout','confirmed',pending['direction'],['breakout-follow-through','premise-failure-management'],anchors,['收盘回到冻结突破位内侧；确认的是回落事实，不预测反向趋势'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
+                self.pending=None;self.pending_disappointed=False
             else:
                 if age==1:
                     good=(bar.close>pending['close'] and bar.close>bar.open) if long else (bar.close<pending['close'] and bar.close<bar.open)
-                    emit('breakout_follow_through','confirmed' if good else 'observed',pending['direction'],['breakout-follow-through'],{**anchors,'quality':'directional' if good else 'weak'},['下一根方向性收盘推进' if good else '下一根缺少方向性收盘推进；弱跟随不等于失败'])
+                    emit('breakout_follow_through','confirmed' if good else 'observed',pending['direction'],['breakout-follow-through'],{**anchors,'quality':'directional' if good else 'weak'},['下一根方向性收盘推进' if good else '下一根缺少方向性收盘推进；弱跟随不等于失败'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
+                if age in (1,2) and not self.pending_disappointed:
+                    reverses=(bar.close<bar.open or (prev is not None and bar.close<prev.close)) if long else (bar.close>bar.open or (prev is not None and bar.close>prev.close))
+                    weak_tail=(span>0 and (upper/span>=.4 or close_pos<=.4)) if long else (span>0 and (lower/span>=.4 or close_pos>=.6))
+                    if reverses or weak_tail:
+                        self.pending_disappointed=True
+                        dis_cards=resolve_cards('disappointment-and-management','breakout-follow-through','premise-failure-management',fallback=('breakout-follow-through',))
+                        emit('disappointment_follow_through','observed',pending['direction'],dis_cards,
+                             {**anchors,'age_bars':age,'close_reverses':reverses,'weak_tail':weak_tail,'close_position':close_pos},
+                             ['突破后1-2根内出现逆向收盘或弱势影线；预期落空信号，应评估减仓/保本或退出'],
+                             volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct,
+                             pro_evidence=['突破价位仍在冻结位外侧未被完全收回'],
+                             con_evidence=[f'突破后第{age}根出现跟随落空 (reverses={reverses}, weak_tail={weak_tail})'])
                 touch=bar.low<=level if long else bar.high>=level
                 retrace=(bar.low<prev.low and bar.close<prev.close) if long else (bar.high>prev.high and bar.close>prev.close)
                 if (touch or retrace) and not pending.get('tested'):
-                    emit('breakout_test','observed',pending['direction'],['breakout-test','pullback-flag'],{**anchors,'test_type':'touched_and_reclaimed' if touch else 'space_preserved','remaining_space':(bar.low-level if long else level-bar.high)},['触及冻结突破位后收在外侧；与保持缺口的回测分别记录' if touch else '回撤低/高点与收盘同时逆向，但全幅仍在冻结突破位之外；缺口仍保持'])
+                    emit('breakout_test','observed',pending['direction'],['breakout-test','pullback-flag'],{**anchors,'test_type':'touched_and_reclaimed' if touch else 'space_preserved','remaining_space':(bar.low-level if long else level-bar.high)},['触及冻结突破位后收在外侧；与保持缺口的回测分别记录' if touch else '回撤低/高点与收盘同时逆向，但全幅仍在冻结突破位之外；缺口仍保持'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
                     pending['tested']=True
         if self.pending is None and len(prior)>=10:
             window=prior[-10:];hi=max(b.high for b in window);lo=min(b.low for b in window)
@@ -154,6 +186,7 @@ class ObservationDetector:
             side='long' if bar.close>hi else 'short' if bar.close<lo else None
             if side and overlap>=.6 and displacement<=.6*(hi-lo):
                 self.pending={'direction':side,'level':hi if side=='long' else lo,'range_high':hi,'range_low':lo,'range_start':window[0].time,'range_end':window[-1].time,'breakout_time':bar.time,'close':bar.close,'index':self.index}
-                emit('breakout_observation','confirmed',side,['breakout-follow-through'],{k:v for k,v in self.pending.items() if k!='index'},['收盘突破此前10条双向重叠区间；参考区间已冻结，跟随尚未知'])
+                self.pending_disappointed=False
+                emit('breakout_observation','confirmed',side,['breakout-follow-through'],{k:v for k,v in self.pending.items() if k!='index'},['收盘突破此前10条双向重叠区间；参考区间已冻结，跟随尚未知'],volume_context=volume_context,location_context=location_context,rvol_20=rvol_20,range_location_pct=range_location_pct)
         self.bars.append(bar);self.last=bar
         return out

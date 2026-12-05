@@ -143,3 +143,40 @@ class AlignmentTests(unittest.TestCase):
         bs=[replace(bar(i),time=(BASE+timedelta(minutes=i,seconds=30)).isoformat()) for i in range(10)]
         es=run(bs)
         self.assertFalse(any(e['family']=='higher_timeframe_bar' or e['family'].startswith('opening_') for e in es))
+
+class SpikeAndChannelAndOrderEnvironmentTests(unittest.TestCase):
+    def test_spike_and_channel_long_and_short_mirror_prefix_invariant(self):
+        from dataclasses import replace
+        spike_rows=[(10,11,9.9,10.9),(10.9,12,10.8,11.9),(11.9,13,11.8,12.9),(12.9,14,12.8,13.8)]
+        chan_rows=[(13.8,14.3,13.4,14.0),(14.0,14.2,13.5,13.7),(13.7,14.5,13.6,14.4),(14.4,14.7,14.0,14.2),(14.2,15.0,14.1,14.9)]
+        bs=[bar(i,*r) for i,r in enumerate(spike_rows+chan_rows)]
+        full=run(bs,'trend_up',1.0)
+        sc=[e for e in full if e['family']=='spike_and_channel']
+        self.assertEqual(len(sc),1)
+        self.assertEqual(sc[0]['status'],'candidate')
+        self.assertEqual(sc[0]['direction'],'long')
+        self.assertGreaterEqual(sc[0]['anchors']['spike_net_atr'],2.5)
+        self.assertEqual(sc[0]['range_zone'],'top_third')
+        self.assertIn(sc[0]['order_environment'],('STOP_ORDER_FAVORED','LIMIT_BLSH_FAVORED','AVOID_CHOP'))
+        self.assertIsNone(sc[0]['probability'])
+        for n in range(1,len(bs)+1):
+            self.assertEqual(run(bs[:n],'trend_up',1.0),[e for e in full if e['observed_at']<=bs[n-1].time])
+        mirror=[replace(b,open=30-b.open,high=30-b.low,low=30-b.high,close=30-b.close) for b in bs]
+        msc=[e for e in run(mirror,'trend_down',1.0) if e['family']=='spike_and_channel']
+        self.assertEqual(len(msc),1)
+        self.assertEqual(msc[0]['direction'],'short')
+        self.assertEqual(msc[0]['range_zone'],'bottom_third')
+
+    def test_order_environment_tags_cover_chop_stop_and_blsh(self):
+        chop=[bar(i,10,11,9,10) for i in range(15)]
+        chop_events=run(chop,'range_or_transition',1.0)
+        self.assertTrue(chop_events)
+        self.assertEqual(chop_events[-1]['order_environment'],'AVOID_CHOP')
+
+        tight_bs=[bar(i,10+i*0.5,10.7+i*0.5,9.9+i*0.5,10.5+i*0.5) for i in range(9)]
+        tight_ev=[e for e in run(tight_bs,'trend_up',1.0) if e['family']=='tight_channel']
+        self.assertEqual(tight_ev[0]['order_environment'],'STOP_ORDER_FAVORED')
+
+        blsh_bs=[bar(i,10,11,9,10) for i in range(10)]+[bar(10,10.5,12,10.4,11.8),bar(11,11.5,11.6,10.2,10.5),bar(12,10.6,12,10.5,11.9)]
+        blsh_ev=[e for e in run(blsh_bs,'range_or_transition',1.0) if e['family']=='failed_failure']
+        self.assertEqual(blsh_ev[-1]['order_environment'],'LIMIT_BLSH_FAVORED')

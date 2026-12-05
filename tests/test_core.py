@@ -1,3 +1,4 @@
+import json
 import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
@@ -112,7 +113,10 @@ class BoundedStateTests(unittest.TestCase):
 
 class AdvancedIntegrationTests(unittest.TestCase):
     def test_attempts_flow_through_engine_with_version(self):
-        from test_advanced import bars
+        try:
+            from tests.test_advanced import bars
+        except ImportError:
+            from test_advanced import bars
         e=Engine();out=[]
         for b in bars([15,14,13,14,14.5,13.5,14]):out+=e.update(b)
         events=[x for x in out if x['family']=='high_attempt']
@@ -120,7 +124,10 @@ class AdvancedIntegrationTests(unittest.TestCase):
         self.assertEqual(events[-1]['rule_version'],'pa-lens/0.7.0')
         self.assertIsNone(events[-1]['probability'])
     def test_gap_resets_advanced_episodes(self):
-        from test_advanced import bars
+        try:
+            from tests.test_advanced import bars
+        except ImportError:
+            from test_advanced import bars
         e=Engine();bs=bars([15,14,13,14]);out=[]
         for b in bs[:3]:e.update(b)
         out=e.update(replace(bs[-1],time='2026-11-17T15:00:00Z'))
@@ -135,3 +142,190 @@ class StaleTargetTests(unittest.TestCase):
         breakout=next(x for x in out if x['family']=='range_breakout')
         self.assertEqual(breakout.get('target_state_at_creation'),'already_touched')
         self.assertNotIn(breakout['id'],[p['id'] for p in e.projections])
+
+
+class CausalUpgradeTests(unittest.TestCase):
+    def test_local_indicators_wilder_atr_slope_rvol_percentile_and_location(self):
+        from pa_lens.analytics import LocalIndicators
+        ind=LocalIndicators()
+        start=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        for i in range(14):
+            ind.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),10+i*0.5,10.5+i*0.5,9.5+i*0.5,10.2+i*0.5,volume=100))
+            if i<13:
+                self.assertFalse(ind.snapshot()['atr14_wilder']['ready'])
+                self.assertIsNone(ind.snapshot()['atr14_wilder']['value'])
+        snap14=ind.snapshot()
+        self.assertTrue(snap14['atr14_wilder']['ready'])
+        self.assertAlmostEqual(snap14['atr14_wilder']['value'],1.0,places=6)
+        self.assertIsNone(snap14['ema20_slope_atr'])
+        self.assertIsNone(snap14['rvol_20'])
+        self.assertIsNone(snap14['volatility_regime'])
+        for i in range(14,22):
+            ind.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),10+i*0.5,10.5+i*0.5,9.5+i*0.5,10.2+i*0.5,volume=200 if i==21 else 100))
+        snap22=ind.snapshot()
+        self.assertTrue(snap22['ema20']['ready'])
+        self.assertIsNotNone(snap22['ema20_slope_atr'])
+        self.assertGreater(snap22['ema20_slope_atr'],0.0)
+        self.assertAlmostEqual(snap22['rvol_20'],200/(2100/20),places=6)
+        self.assertEqual(snap22['volatility_regime'],'NORMAL')
+        self.assertGreater(snap22['range_location_pct'],0.8)
+
+        # Constant fractional range (0.3) stays NORMAL without ULP percentile drift.
+        flat_vol=LocalIndicators()
+        for i in range(30):
+            flat_vol.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),10.0,10.3,10.0,10.1,volume=0))
+        self.assertIsNone(flat_vol.snapshot()['rvol_20'])
+        self.assertEqual(flat_vol.snapshot()['volatility_regime'],'NORMAL')
+        self.assertAlmostEqual(flat_vol.snapshot()['atr_percentile'],50.0,places=6)
+
+        # Volatility compression vs expansion regimes.
+        comp=LocalIndicators()
+        for i in range(25):
+            r=4.0 if i<18 else 0.2
+            comp.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),50.0,50.0+r,50.0,50.0+r*0.5,volume=100))
+        self.assertEqual(comp.snapshot()['volatility_regime'],'COMPRESSED')
+        self.assertLess(comp.snapshot()['atr_percentile'],20.0)
+
+        exp=LocalIndicators()
+        for i in range(25):
+            r=0.2 if i<18 else 5.0
+            exp.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),50.0,50.0+r,50.0,50.0+r*0.5,volume=100))
+        self.assertEqual(exp.snapshot()['volatility_regime'],'HIGH_VOLATILITY')
+        self.assertGreaterEqual(exp.snapshot()['atr_percentile'],90.0)
+
+    def test_tod_rvol_tracks_prior_sessions_and_resets_only_on_mixed_stream(self):
+        from pa_lens.analytics import LocalIndicators
+        ind=LocalIndicators()
+        d1=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        d2=datetime(2026,11,18,14,31,tzinfo=timezone.utc)
+        for i in range(5):
+            ind.update(Bar('SOXL','1',(d1+timedelta(minutes=i)).isoformat(),10,11,9,10,volume=100+i*10))
+        self.assertIsNone(ind.snapshot()['tod_rvol'])
+        ind.reset_segment()
+        ind.update(Bar('SOXL','1',d2.isoformat(),10,11,9,10,volume=250))
+        self.assertAlmostEqual(ind.snapshot()['tod_rvol'],2.5,places=6)
+        ind.update(Bar('NVDA','1',(d2+timedelta(minutes=1)).isoformat(),10,11,9,10,volume=200))
+        self.assertIsNone(ind.snapshot()['tod_rvol'])
+
+    def test_overnight_continuity_and_market_cycle_across_session_reset(self):
+        e=Engine()
+        d1=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        for i in range(10):
+            e.update(Bar('SOXL','1',(d1+timedelta(minutes=i)).isoformat(),10.0,11.0,9.0,10.5,volume=100))
+        d2=datetime(2026,11,18,14,31,tzinfo=timezone.utc)
+        ev=e.update(Bar('SOXL','1',d2.isoformat(),12.5,13.0,12.0,12.8,volume=300))
+        self.assertTrue(any(x['family']=='session_reset' for x in ev))
+        snap=e.snapshot()
+        self.assertEqual(snap['bars_in_segment'],1)
+        mc=snap['market_cycle']
+        self.assertEqual(mc['phase'],'warmup')
+        self.assertIsNotNone(mc['prior_session_state'])
+        self.assertAlmostEqual(mc['prior_session_state']['prior_close'],10.5,places=6)
+        self.assertAlmostEqual(mc['overnight_gap_atr'],(12.5-10.5)/mc['prior_session_state']['prior_atr'],places=6)
+        self.assertAlmostEqual(mc['tod_rvol'],3.0,places=6)
+        # Subsequent bars in day 2 preserve overnight_gap_atr and prior_session_state.
+        e.update(Bar('SOXL','1',(d2+timedelta(minutes=1)).isoformat(),12.8,13.2,12.5,13.0,volume=200))
+        mc2=e.snapshot()['market_cycle']
+        self.assertAlmostEqual(mc2['overnight_gap_atr'],mc['overnight_gap_atr'],places=6)
+        self.assertIsNotNone(mc2['prior_session_state'])
+
+    def test_low_vol_drift_not_false_trend_and_strong_trend_market_cycle(self):
+        start=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        # Slow micro drift (0.02/bar) inside wide 2.0 bar range => efficiency=1.0 but displacement < 1.5*atr.
+        e_low=Engine()
+        for i in range(10):
+            c=10.0+i*0.02
+            e_low.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),c-0.01,c+1.0,c-1.0,c,volume=100))
+        self.assertEqual(e_low.snapshot()['context'],'range_or_transition')
+
+        # Strong trend up across 25 bars.
+        e_trend=Engine()
+        for i in range(25):
+            o=10.0+i*0.6
+            e_trend.update(Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),o,o+0.8,o-0.1,o+0.6,volume=150))
+        mc=e_trend.snapshot()['market_cycle']
+        self.assertEqual(e_trend.snapshot()['context'],'trend_up')
+        self.assertEqual(mc['phase'],'strong_trend_up')
+        self.assertEqual(mc['always_in_lean'],'bull')
+        self.assertEqual(mc['order_environment'],'STOP_ORDER_FAVORED')
+        self.assertEqual(mc['range_zone'],'top_third')
+        json.dumps(e_trend.snapshot(),allow_nan=False)
+
+    def test_double_bottom_and_top_rr_geometry_and_early_entry_scenario(self):
+        # Realistic double bottom with favorable candidate bar below neckline so early_rr_mm > 1.
+        rows=[
+            (13.0,13.4,12.6,12.8),(12.5,12.7,11.6,11.8),(11.6,11.8,10.0,10.4),
+            (10.6,12.2,10.5,12.0),(12.1,13.5,12.0,13.2),(13.0,13.1,11.4,11.5),
+            (11.3,11.5,10.1,10.8),(10.8,11.3,10.5,11.1),(11.1,11.6,10.9,11.5),
+            (11.6,12.9,11.5,12.8),(12.9,14.2,12.8,14.0),
+        ]
+        start=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        bs=[Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),*r,volume=100) for i,r in enumerate(rows)]
+        e=Engine();events=[]
+        for b in bs:events.extend(e.update(b))
+        cand=next(x for x in events if x['family']=='double_bottom' and x['status']=='candidate')
+        self.assertIn('early_entry_scenario',cand)
+        early=cand['early_entry_scenario']
+        self.assertGreater(early['rr_mm'],1.0)
+        self.assertLess(early['trigger'],early['target_neckline'])
+        self.assertTrue(cand['pro_evidence'])
+        self.assertTrue(cand['con_evidence'])
+
+        conf=next(x for x in events if x['family']=='double_bottom' and x['status']=='confirmed')
+        self.assertAlmostEqual(conf['ex_ante_rr'],abs(conf['target']-conf['trigger'])/abs(conf['trigger']-conf['stop']),places=6)
+        self.assertEqual(conf['rr_warning'],'NEGATIVE_EX_ANTE_RR')
+        self.assertAlmostEqual(conf['breakout_bar_stop'],bs[-1].low-e.config.tick,places=6)
+        self.assertGreater(conf['breakout_bar_rr'],conf['ex_ante_rr'])
+        self.assertAlmostEqual(conf['measured_move_from_breakout'],conf['trigger']+cand['anchors']['height'],places=6)
+
+        # Mirror double top.
+        mirror=[Bar('SOXL','1',b.time,30-b.open,30-b.low,30-b.high,30-b.close,volume=100) for b in bs]
+        em=Engine();mev=[]
+        for b in mirror:mev.extend(em.update(b))
+        mcand=next(x for x in mev if x['family']=='double_top' and x['status']=='candidate')
+        self.assertIn('early_entry_scenario',mcand)
+        self.assertGreater(mcand['early_entry_scenario']['rr_mm'],1.0)
+        mconf=next(x for x in mev if x['family']=='double_top' and x['status']=='confirmed')
+        self.assertEqual(mconf['rr_warning'],'NEGATIVE_EX_ANTE_RR')
+        self.assertAlmostEqual(mconf['breakout_bar_stop'],mirror[-1].high+em.config.tick,places=6)
+
+    def test_range_breakout_rvol_and_ex_ante_rr_prefix_invariant(self):
+        start=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        bs=[Bar('SOXL','1',(start+timedelta(minutes=i)).isoformat(),10.0,11.0,9.0,10.0+(i%3)*0.1,volume=100) for i in range(20)]
+        bs.append(Bar('SOXL','1',(start+timedelta(minutes=20)).isoformat(),10.2,11.6,10.1,11.5,volume=250))
+        e=Engine();full=[]
+        for b in bs:full.extend(e.update(b))
+        rb=next(x for x in full if x['family']=='range_breakout')
+        self.assertGreater(rb['rvol'],1.2)
+        self.assertTrue(rb['volume_confirmed'])
+        self.assertIn('ex_ante_rr',rb)
+        self.assertIn('rr_warning',rb)
+        self.assertTrue(rb['pro_evidence'])
+        self.assertTrue(rb['con_evidence'])
+        self.assertIsNone(rb['probability'])
+        # Prefix invariance check.
+        ep=Engine();pref=[]
+        for b in bs[:21]:pref.extend(ep.update(b))
+        self.assertEqual(pref,full)
+
+    def test_unfavorable_candidate_omits_early_entry_and_multiday_audit_passes(self):
+        from pa_lens.audit import audit_bars
+        # Unfavorable bearish confirmation bar on double_bottom candidate omits early_entry_scenario.
+        rows=[
+            (13.0,13.4,12.6,12.8),(12.5,12.7,11.6,11.8),(11.6,11.8,10.0,10.4),
+            (10.6,12.2,10.5,12.0),(12.1,13.5,12.0,13.2),(13.0,13.1,11.4,11.5),
+            (11.3,11.5,10.1,10.8),(10.8,11.3,10.5,11.1),(11.9,12.0,10.9,11.0),
+        ]
+        d1=datetime(2026,11,17,14,31,tzinfo=timezone.utc)
+        bs_d1=[Bar('SOXL','1',(d1+timedelta(minutes=i)).isoformat(),*r,volume=100+i*10) for i,r in enumerate(rows)]
+        e=Engine();ev_d1=[]
+        for b in bs_d1:ev_d1.extend(e.update(b))
+        cand=next(x for x in ev_d1 if x['family']=='double_bottom' and x['status']=='candidate')
+        self.assertNotIn('early_entry_scenario',cand)
+
+        # Multi-session audit_bars prefix consistency stays 100% intact across range_breakout & double_bottom.
+        d2=datetime(2026,11,18,14,31,tzinfo=timezone.utc)
+        bs_d2=[Bar('SOXL','1',(d2+timedelta(minutes=i)).isoformat(),10.0,11.0,9.0,10.0+(i%3)*0.1,volume=100) for i in range(20)]
+        bs_d2.append(Bar('SOXL','1',(d2+timedelta(minutes=20)).isoformat(),10.2,11.6,10.1,11.5,volume=250))
+        res=audit_bars(bs_d1+bs_d2,horizon=5)
+        self.assertTrue(res['summary']['prefix_consistency']['passed'])

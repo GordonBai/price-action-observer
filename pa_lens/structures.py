@@ -11,6 +11,8 @@ import hashlib
 import json
 import math
 
+from .explanations import resolve_cards
+
 VERSION='structures/0.1'
 NY=ZoneInfo('America/New_York')
 
@@ -21,13 +23,20 @@ class StructureDetector:
         self.tight_side=None;self.pivots={'low':deque(maxlen=2),'high':deque(maxlen=2)}
         self.line=None;self.line_episode=None
         self.opening=None;self.htf=[]
+        self.tick=getattr(config,'tick',.01)
+        self.spike_channel_side=None;self.spike_channel_last_idx=-100
 
     def _event(self,family,status,direction,bar,ids,anchors,evidence,context,**extra):
+        pro_ev=extra.pop('pro_evidence',None)
+        con_ev=extra.pop('con_evidence',None)
+        if pro_ev is None:pro_ev=list(evidence)
+        if con_ev is None:con_ev=['项目工程子集；局部条件成立不等于完整形态或交易胜率']
         raw=[self.stream,VERSION,family,status,direction,bar.time,anchors]
         return {'id':hashlib.sha256(json.dumps(raw,sort_keys=True).encode()).hexdigest()[:20],
                 'family':family,'status':status,'direction':direction,'observed_at':bar.time,
                 'confirmed_at':bar.time if status in ('confirmed','invalidated') else None,
-                'anchors':anchors,'evidence':evidence,'knowledge_ids':ids,'context':context,
+                'anchors':anchors,'evidence':evidence,'pro_evidence':pro_ev,'con_evidence':con_ev,
+                'knowledge_ids':ids,'context':context,
                 'probability':None,'rule_version':VERSION,
                 'uncertainty':'项目工程子集；阈值不是作者官方算法；局部条件成立不等于完整形态、未来方向或胜率。',
                 'explanation':'结构发展观察：'+'；'.join(evidence)+'。不提供下单指令。',**extra}
@@ -243,16 +252,99 @@ class StructureDetector:
         p['id']=e['id'];self.flag=p;out.append(e)
         return out
 
+    def _spike_and_channel(self,bar,prior,context,atr):
+        out=[];all_bars=prior+[bar]
+        if len(all_bars)<8:return out
+        matched=None
+        for chan_len in (5,):
+            for spike_len in (5,4,3):
+                total=spike_len+chan_len
+                if len(all_bars)<total:continue
+                w=all_bars[-total:]
+                spike,chan=w[:spike_len],w[spike_len:]
+                spike_move=spike[-1].close-spike[0].open
+                if spike_move==0:continue
+                sign=1 if spike_move>0 else -1
+                spike_net=sign*spike_move
+                if spike_net<2.5*atr:continue
+                if sum(sign*(b.close-b.open)>0 for b in spike)<spike_len-1:continue
+                spike_ranges=sum(b.high-b.low for b in spike)
+                if spike_ranges<=0 or spike_net/spike_ranges<0.45:continue
+                spike_rate=spike_net/spike_len
+                chan_net=sign*(chan[-1].close-spike[-1].close)
+                if chan_net<=0.15*atr:continue
+                chan_rate=chan_net/chan_len
+                if chan_rate>=0.70*spike_rate:continue
+                overlap=sum(min(a.high,b.high)>max(a.low,b.low) for a,b in zip(chan,chan[1:]))/(chan_len-1)
+                if overlap<0.50:continue
+                has_pullback=any(sign*(b.close-a.close)<=0 for a,b in zip(chan,chan[1:])) or any(sign*(b.close-b.open)<=0 for b in chan)
+                if not has_pullback:continue
+                chan_extremes=[sign*(b.low if sign>0 else b.high) for b in chan]
+                if min(chan_extremes)<=sign*spike[0].open+0.35*spike_net:continue
+                matched=('long' if sign>0 else 'short',spike,chan,spike_net,chan_net,spike_rate,chan_rate,overlap)
+                break
+            if matched:break
+        if matched:
+            side,spike,chan,spike_net,chan_net,spike_rate,chan_rate,overlap=matched
+            if side!=self.spike_channel_side or self.index-self.spike_channel_last_idx>=6:
+                self.spike_channel_side=side;self.spike_channel_last_idx=self.index
+                anchors={
+                    'spike_start':spike[0].time,'spike_end':spike[-1].time,
+                    'channel_start':chan[0].time,'channel_end':chan[-1].time,
+                    'spike_bars':len(spike),'channel_bars':len(chan),
+                    'spike_net_atr':spike_net/max(atr,self.tick),
+                    'channel_net_atr':chan_net/max(atr,self.tick),
+                    'spike_rate':spike_rate,'channel_rate':chan_rate,
+                    'channel_overlap':overlap,'atr_at_observation':atr,
+                }
+                out.append(self._event(
+                    'spike_and_channel','candidate',side,bar,
+                    resolve_cards('spike-and-channel','tight-channel',fallback=('tight-channel',)),
+                    anchors,
+                    [f'{len(spike)}根强脉冲(>=2.5 ATR)后转为{len(chan)}根减速重叠通道；警惕通道末端双向化及回测脉冲起点风险'],
+                    context,
+                    pro_evidence=[f'脉冲净推进 {spike_net/max(atr,self.tick):.2f} ATR，通道维持同向净漂移'],
+                    con_evidence=[f'通道推进斜率({chan_rate:.3g})明显低于脉冲({spike_rate:.3g})且存在重叠回调'],
+                ))
+        elif self.index-self.spike_channel_last_idx>=6:
+            self.spike_channel_side=None
+        return out
+
     def update(self,bar,context,atr):
         if isinstance(atr,bool) or not isinstance(atr,(int,float)) or not math.isfinite(atr) or atr<=0:raise ValueError('atr must be finite positive')
         stream=(bar.symbol,bar.timeframe,bar.source)
-        if self.stream is not None and self.stream!=stream:raise ValueError('mixed stream')
+        if self.stream is not None and stream!=self.stream:raise ValueError('mixed stream')
         if self.last:
             if bar.time==self.last.time:
                 if bar==self.last:return []
                 raise ValueError('revision rejected')
             if datetime.fromisoformat(bar.time)<datetime.fromisoformat(self.last.time):raise ValueError('out-of-order bar')
         self.stream=stream;self.index+=1;prior=list(self.bars)
-        out=self._gaps(bar,prior,context)+self._failed_failure(bar,prior,context)+self._tight(bar,prior,context,atr)+self._opening(bar,context)+self._higher_timeframe(bar,context)+self._lines(bar,prior,context,atr)+self._flags(bar,prior,context,atr)
+        out=(self._gaps(bar,prior,context)+self._failed_failure(bar,prior,context)+self._tight(bar,prior,context,atr)
+             +self._opening(bar,context)+self._higher_timeframe(bar,context)+self._lines(bar,prior,context,atr)
+             +self._flags(bar,prior,context,atr)+self._spike_and_channel(bar,prior,context,atr))
+        if out:
+            w20=(prior+[bar])[-20:]
+            hi20=max(b.high for b in w20);lo20=min(b.low for b in w20);span20=hi20-lo20
+            loc_pct=max(0.0,min(1.0,(bar.close-lo20)/span20)) if span20>0 else 0.5
+            range_zone='top_third' if loc_pct>=2.0/3.0 else 'bottom_third' if loc_pct<=1.0/3.0 else 'middle_third'
+            range_location={'pct':loc_pct,'zone':range_zone,'high_20':hi20,'low_20':lo20}
+            is_chop=context=='warmup'
+            if not is_chop and len(w20)>=8:
+                w8=w20[-8:]
+                ov8=sum(min(a.high,b.high)>max(a.low,b.low) for a,b in zip(w8,w8[1:]))/7.0
+                wid8=max(b.high for b in w8)-min(b.low for b in w8)
+                if ov8>=0.85 and wid8<=2.5*atr:is_chop=True
+            path20=sum(abs(b.close-a.close) for a,b in zip(w20,w20[1:]))
+            disp20=abs(w20[-1].close-w20[0].close)
+            eff20=disp20/path20 if path20>0 else 0.0
+            if is_chop:order_env='AVOID_CHOP'
+            elif self.tight_side is not None or (context in ('trend_up','trend_down') and eff20>=0.60 and disp20>=2.5*atr):order_env='STOP_ORDER_FAVORED'
+            else:order_env='LIMIT_BLSH_FAVORED'
+            for event in out:
+                event.setdefault('range_location',dict(range_location))
+                event.setdefault('range_location_pct',loc_pct)
+                event.setdefault('range_zone',range_zone)
+                event.setdefault('order_environment',order_env)
         self.bars.append(bar);self.last=bar
         return out
