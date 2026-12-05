@@ -144,29 +144,32 @@ def _format_audit_edge_text(payload):
     ]
     for g in edge['groups']:
         rate = f"{g['target_before_stop_rate']:.3f}" if g['target_before_stop_rate'] is not None else 'None'
+        triggered_rate = g['triggered_target_before_stop_rate']
+        triggered = f'{triggered_rate:.3f}' if triggered_rate is not None else 'None'
         mfe = f"{g['mfe_atr_p50']:.2f}" if g['mfe_atr_p50'] is not None else 'None'
         mae = f"{g['mae_atr_p50']:.2f}" if g['mae_atr_p50'] is not None else 'None'
         end = f"{g['end_return_atr_p50']:.2f}" if g['end_return_atr_p50'] is not None else 'None'
         warn = ' [LOW_SAMPLE]' if g['low_sample_warning'] else ''
+        if g['trigger_path_low_sample_warning']:
+            warn += ' [LOW_TRIGGER_SAMPLE]'
         lines.append(
             f"  {g['family']}:{g['status']} dir={g['direction']} ctx={g['context']} "
             f"vol={g['volatility_regime']} n={g['n']} mfe_p50={mfe} mae_p50={mae} "
-            f"end_p50={end} tgt_first={rate}{warn}"
+            f"end_p50={end} barrier_tgt_first={rate} triggered_resolved_n={g['trigger_path_resolved_n']} "
+            f"triggered_tgt_first={triggered}{warn}"
         )
     return '\n'.join(lines)
 
 
 def _run_audit_edge(args, bars):
     from .audit import audit_bars, summarize_conditional_edge
-    from .replay import run_replay
 
-    replay = run_replay(bars)
     audit = audit_bars(bars, horizon=args.horizon)
     edge = summarize_conditional_edge(audit['events'], min_samples=args.min_samples)
     payload = {
         'schema': 'pa-lens/audit-edge-v1',
         'input': str(args.input),
-        'bars': replay['summary']['bars'],
+        'bars': audit['summary']['bars'],
         'events': audit['summary']['event_count'],
         'horizon': args.horizon,
         'min_samples': args.min_samples,

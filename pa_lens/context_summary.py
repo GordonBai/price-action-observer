@@ -10,6 +10,8 @@ from .timeframes import NY, calendar, consecutive_daily
 
 RECENT_RESOLUTION_BARS = 5
 _AVAILABLE = 'AVAILABLE_SOURCE_UNKNOWN'
+_READY = 'READY_FOR_RESEARCH'
+_CLEAR_QUALITY = {'SOURCE_DEPENDENT', 'NO_QUARANTINED_OBSERVATIONS', 'ELIGIBLE_OBSERVATIONS'}
 _NATIVE_LABELS = {
     'ema20': 'EMA20', 'vwap': 'VWAP', 'atr14': 'ATR14', 'rsi14': 'RSI14',
     'pivot_points': 'Pivot', 'macd': 'MACD',
@@ -402,16 +404,44 @@ def _htf_levels_and_ema(bars, htf_stream, reference_atr):
     return htf_ema20, near
 
 
+def _htf_limitation(stream, state):
+    readiness = stream.get('readiness')
+    freshness = stream.get('freshness')
+    for quality in (stream.get('data_quality'), state.get('data_quality')):
+        if isinstance(quality, Mapping):
+            if quality.get('quarantined_count') or quality.get('interpretation_status') == 'known_revision_or_late_data':
+                return 'DATA_REVIEW_REQUIRED'
+            quality = quality.get('acquisition_status') or quality.get('status')
+        if quality is not None and quality not in _CLEAR_QUALITY:
+            return quality
+    for metadata in (stream, state):
+        for flag in _str_list(metadata.get('data_quality_flags')):
+            if flag not in _CLEAR_QUALITY:
+                return flag
+    if freshness is not None and freshness != 'RECENT':
+        return freshness
+    if readiness is not None and readiness != _READY:
+        return readiness
+    if stream.get('ready') is False:
+        return 'NOT_READY'
+    return None
+
+
 def _htf_alignment(bars, engine_state, htf_stream, reference_atr, live_setups):
     if htf_stream is None:
         return None
     htf_bars = list(htf_stream.get('bars') or ())
     latest_dt = parse_time(bars[-1]['time']) if bars else None
     htf_state = htf_stream.get('state') or {}
+    htf_freshness = htf_stream.get('freshness')
+    htf_readiness = htf_stream.get('readiness')
+    limitation = _htf_limitation(htf_stream, htf_state)
     state_time = htf_stream.get('last_bar_close') or (htf_state.get('last_bar') or {}).get('time')
     causal_bars = [b for b in htf_bars if latest_dt and parse_time(b['time']) <= latest_dt]
-    if (len(causal_bars) != len(htf_bars) or latest_dt is None
-            or (state_time and parse_time(state_time) > latest_dt)):
+    if limitation is None and (
+        len(causal_bars) != len(htf_bars) or latest_dt is None
+        or (state_time and parse_time(state_time) > latest_dt)
+    ):
         # Summary, native values and levels belong to the later snapshot.
         # Rebuild only from closed bars available to this caller.
         config = htf_state.get('config') or {}
@@ -419,14 +449,21 @@ def _htf_alignment(bars, engine_state, htf_stream, reference_atr, live_setups):
         for bar in causal_bars:
             engine.update(Bar.from_dict(bar))
         htf_bars = causal_bars
+        htf_state = engine.snapshot()
         htf_stream = {
             'source': htf_stream.get('source'), 'htf_source': htf_stream.get('htf_source'),
-            'timeframe': htf_stream.get('timeframe'), 'bars': causal_bars,
-            'state': engine.snapshot(), 'freshness': None,
-            'readiness': 'WARMUP' if len(engine.bars) < engine.config.min_history else None,
+            'timeframe': htf_stream.get('timeframe'), 'bars': causal_bars, 'state': htf_state,
         }
-    htf_state = htf_stream.get('state') or {}
-    if not htf_bars and not htf_state:
+        htf_freshness = None
+        htf_readiness = 'WARMUP' if htf_state['bars_in_segment'] < engine.config.min_history else None
+        limitation = htf_readiness or _htf_limitation(htf_stream, htf_state)
+    if limitation == 'WARMUP':
+        htf_context = 'warmup'
+        htf_mc = {}
+    elif limitation is not None:
+        htf_context = 'unavailable'
+        htf_mc = {}
+    elif not htf_bars and not htf_state:
         htf_context = 'warmup'
         htf_mc = {}
     else:
@@ -436,9 +473,13 @@ def _htf_alignment(bars, engine_state, htf_stream, reference_atr, live_setups):
             htf_mc = {'phase': htf_context, 'always_in_lean': _direction_lean(htf_context, {})}
     htf_timeframe = str(htf_stream.get('timeframe') or 'UNAVAILABLE')
     htf_source = htf_stream.get('htf_source') or htf_stream.get('source')
-    htf_freshness = htf_stream.get('freshness')
-    htf_readiness = htf_stream.get('readiness')
-    htf_ema20, htf_levels_near = _htf_levels_and_ema(bars, htf_stream, reference_atr)
+    unavailable = (
+        latest_dt is None or limitation is not None
+        or htf_context in (None, 'warmup', 'unavailable')
+    )
+    htf_ema20, htf_levels_near = (
+        (None, []) if unavailable else _htf_levels_and_ema(bars, htf_stream, reference_atr)
+    )
     if htf_ema20 is not None and bars:
         cur_close = _finite(bars[-1]['close'])
         htf_ema20_relation = (
@@ -447,12 +488,6 @@ def _htf_alignment(bars, engine_state, htf_stream, reference_atr, live_setups):
     else:
         htf_ema20_relation = 'UNAVAILABLE'
 
-    unavailable = (
-        (not htf_bars and not htf_state)
-        or htf_context in (None, 'warmup', 'unavailable')
-        or htf_readiness in ('TRANSPORT_ERROR', 'NO_USABLE_BARS', 'WARMUP')
-        or htf_freshness == 'FUTURE'
-    )
     if unavailable:
         alignment = 'UNAVAILABLE'
         htf_dir = 'neutral'
@@ -479,6 +514,7 @@ def _htf_alignment(bars, engine_state, htf_stream, reference_atr, live_setups):
         'htf_source': htf_source,
         'htf_freshness': htf_freshness,
         'htf_readiness': htf_readiness,
+        'htf_unavailable_reason': limitation,
         'htf_context': htf_context,
         'htf_market_cycle': htf_mc,
         'htf_ema20_value': round(htf_ema20, 6) if htf_ema20 is not None else None,
@@ -879,7 +915,7 @@ def _market_cycle_read(bars, segment, engine_state, efficiency):
 
 def _build_decision_brief(
     bars, engine_state, market_cycle_read, htf_alignment, order_environment,
-    live_setups, setups_evaluated, segment_events, quote_telemetry,
+    live_setups, setups_evaluated, segment_events, quote_telemetry, stream_readiness,
 ):
     context = market_cycle_read['context']
     range_loc = market_cycle_read['range_location_pct']
@@ -889,6 +925,9 @@ def _build_decision_brief(
     gap_atr = market_cycle_read['overnight_gap_atr']
 
     pro_reasons, con_reasons, playbook = [], [], []
+    readiness_limited = stream_readiness is not None and stream_readiness != _READY
+    if readiness_limited:
+        con_reasons.append(f'Stream readiness is {stream_readiness}. Candidate watch requires READY_FOR_RESEARCH.')
     disappointment_seen = any(
         ev.get('family') == 'disappointment_follow_through'
         or (ev.get('family') == 'breakout_follow_through' and ev.get('anchors', {}).get('quality') == 'weak')
@@ -937,9 +976,9 @@ def _build_decision_brief(
         elif align == 'NEUTRAL_HTF':
             con_reasons.append(f'HTF ({htf_tf} {htf_ctx}) is neutral/range; expect two-sided magnets.')
         else:
-            con_reasons.append(f'HTF ({htf_tf}) alignment is UNAVAILABLE.')
-        if htf_alignment.get('htf_freshness') == 'STALE':
-            con_reasons.append(f"HTF stream ({htf_tf}) freshness is STALE.")
+            limitation = htf_alignment.get('htf_unavailable_reason')
+            detail = f' ({limitation})' if limitation is not None else ''
+            con_reasons.append(f'HTF ({htf_tf}) alignment is UNAVAILABLE{detail}.')
 
     if engine_state.get('data_quality') == 'DATA_QUALITY_UNKNOWN':
         con_reasons.append('Data quality is DATA_QUALITY_UNKNOWN (omitted/unverified source markers).')
@@ -996,12 +1035,21 @@ def _build_decision_brief(
         eb = ev_setup.get('empirical_baseline')
         if eb is not None:
             n = eb.get('n', 0)
-            if eb.get('low_sample_warning'):
-                con_reasons.append(f'Empirical baseline sample is small (n={n}); post-hoc only, probability=None.')
+            resolved = eb.get('trigger_path_resolved_n')
+            if resolved is not None:
+                rate = _finite(eb.get('triggered_target_before_stop_rate'))
+                conditioning = f'{resolved} resolved post-trigger paths'
+                if rate is not None:
+                    conditioning += f', target before stop among those paths={rate:.1%}'
             else:
-                rate = eb.get('target_before_stop_rate')
-                rate_str = f', target_before_stop={rate:.1%}' if rate is not None else ''
-                pro_reasons.append(f'In-sample post-hoc baseline (n={n}{rate_str}, probability=None).')
+                rate = _finite(eb.get('target_before_stop_rate'))
+                conditioning = f'legacy barrier rate={rate:.1%}' if rate is not None else 'legacy baseline'
+            detail = f'n={n}, {conditioning}, probability=None'
+            small_sample = eb.get('low_sample_warning') or eb.get('trigger_path_low_sample_warning') or resolved == 0
+            if small_sample:
+                con_reasons.append(f'In-sample post-hoc baseline has a small sample ({detail}).')
+            else:
+                pro_reasons.append(f'In-sample post-hoc baseline ({detail}).')
 
         has_bad_rr = (p_rr is not None and p_rr < 1.0) or (p_rr is None and e_rr is not None and e_rr < 1.0)
         is_counter_htf = ev_setup['htf_alignment'] == 'COUNTER_HTF'
@@ -1051,7 +1099,7 @@ def _build_decision_brief(
             "IF next 1-2 closed bars fail to follow through (weak close or reverse inside breakout/neckline), "
             "THEN treat as disappointment and tighten to breakeven/exit rather than holding for swing MM."
         )
-        if htf_alignment is not None:
+        if primary['htf_alignment'] != 'UNAVAILABLE':
             htf_tf = htf_alignment.get('htf_timeframe')
             htf_ctx = htf_alignment.get('htf_context')
             if primary['htf_alignment'] == 'COUNTER_HTF':
@@ -1070,7 +1118,7 @@ def _build_decision_brief(
             "THEN remain OBSERVATION_ONLY until a clean trigger and >= 1.0R headroom appear."
         )
 
-    if context == 'warmup' or not setups_evaluated:
+    if readiness_limited or context == 'warmup' or not setups_evaluated:
         stance = 'OBSERVATION_ONLY'
     elif order_environment == 'AVOID_CHOP' or viable_setups == 0:
         stance = 'WAIT_NO_EDGE'
@@ -1098,11 +1146,13 @@ def summarize_stream(
     htf_stream: Mapping | None = None,
     quote_telemetry: Mapping | None = None,
     edge_baseline: Mapping | None = None,
+    stream_readiness: str | None = None,
 ) -> dict:
     """Summarize ordered bars and events at the latest bar close.
 
     Target parents map confirmation IDs to originating events that may have
-    aged out of the retained bars or events.
+    aged out of the retained bars or events. An explicit stream readiness
+    status limits the decision brief to observation until ready for research.
     """
     bars = list(bars)
     times = [parse_time(bar['time']) for bar in bars]
@@ -1155,7 +1205,7 @@ def summarize_stream(
     )
     decision_brief = _build_decision_brief(
         bars, engine_state, market_cycle_read, htf_alignment, order_env,
-        active['live_setups'], setups_evaluated, segment_events, quote_telemetry,
+        active['live_setups'], setups_evaluated, segment_events, quote_telemetry, stream_readiness,
     )
 
     return {

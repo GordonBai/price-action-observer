@@ -276,6 +276,35 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(s5['summary']['htf_alignment']['htf_source'], 'manual')
         self.assertEqual(s5['summary']['htf_alignment']['alignment'], 'ALIGNED')
 
+        # A preferred daily feed with only a later bar cannot displace the usable hourly prefix.
+        self.journal.ingest(dict(symbol='NVDA', timeframe='D', time='2026-11-18T21:00:00Z',
+                                 open=90, high=99, low=89, close=98, source='other'))
+        snap = self.journal.snapshot(datetime(2026, 11, 17, 21, 5, tzinfo=timezone.utc))
+        s5 = next(s for s in snap['streams'] if s['timeframe'] == '5')
+        self.assertEqual(s5['summary']['htf_alignment']['htf_timeframe'], '60')
+
+    def test_journal_quality_reaches_decision_even_with_unresolved_setup(self):
+        fixture = Path(__file__).resolve().parents[1] / 'examples/pa/synthetic_double_bottom.jsonl'
+        history = [json.loads(line) for line in fixture.read_text().splitlines()]
+        for row in history[:9]:
+            self.journal.ingest(row)
+        last = history[8]
+        now = datetime.fromisoformat(last['time'])
+        def stream(at):
+            return self.journal.snapshot(at)['streams'][0]
+        for at, expected in [(now + timedelta(days=1), 'STALE'), (now - timedelta(hours=1), 'FUTURE')]:
+            item = stream(at)
+            self.assertEqual(item['readiness'], expected)
+            brief = item['summary']['decision_brief']
+            self.assertTrue(any(s['family'] == 'double_bottom' for s in brief['setups_evaluated']))
+            self.assertEqual(brief['stance'], 'OBSERVATION_ONLY')
+            self.assertIn(expected, brief['con_reasons'][0])
+        self.journal.ingest_observation(dict(last, volume=last['volume']+1))
+        item = stream(now)
+        self.assertEqual(item['readiness'], 'DATA_REVIEW_REQUIRED')
+        self.assertEqual(item['summary']['decision_brief']['stance'], 'OBSERVATION_ONLY')
+        self.assertIn('DATA_REVIEW_REQUIRED', item['summary']['decision_brief']['con_reasons'][0])
+
 
 class HttpTests(unittest.TestCase):
     def setUp(self):
@@ -420,7 +449,7 @@ const elements={};
 const document={getElementById(id){return elements[id]||(elements[id]=new Element());},createElement(tag){return new Element(tag)},createElementNS(ns,tag){return new Element(tag)}};
 const ctx={document,setInterval(){}};vm.createContext(ctx);
 vm.runInContext(SCRIPT,ctx);
-vm.runInContext(`snapshot={streams:[{symbol:'SOXL',timeframe:'5',source:'robinhood:5minute:regular:split',bar_count:25,bars:[{time:'2026-11-17T14:35:00Z',open:10,high:11,low:9.5,close:10.8,volume:100}],events:[],transport_rtt_ms:14.2,quote_telemetry:{bid:10.79,ask:10.81,mid:10.80,spread:0.02,spread_bps:18.5},state:{context:'range_or_transition'},summary:{decision_brief:{stance:'WAIT_NO_EDGE',order_environment:'LIMIT_BLSH_FAVORED',market_cycle_read:{context:'range_or_transition',phase:'tight_range',efficiency_20:0.25,range_location_pct:0.5,volatility_regime:'NORMAL',rvol_20:1.1},htf_context:{htf_timeframe:'D',htf_source:'robinhood:day:regular:split',htf_context:'trend_up',htf_ema20_relation:'above',alignment:'COUNTER_HTF',htf_freshness:'RECENT',htf_readiness:'READY_FOR_RESEARCH',htf_levels_near_price:[{label:'HTF SwHi',price:11.5}]},setups_evaluated:[{family:'double_bottom',status:'confirmed',direction:'long',planned_rr:0.8,current_close_rr:0.7,early_rr:1.4,breakout_bar_rr:1.2,rr_warning:'NEGATIVE_EX_ANTE_RR',path_blocked:true,blocking_levels:[{label:'PDH',price:11.0,headroom_r:0.4}],quote_feasibility:{spread_bps:18.5,spread_to_target_ratio:0.2,cost_warning:true},empirical_baseline:{n:8,target_before_stop_rate:0.5,low_sample_warning:true,probability:null}}],pro_reasons:['Early entry <img src=x> improves R:R'],con_reasons:['Path blocked by PDH'],invalidation_playbook:['IF price <= 9.5 THEN exit']}}}]};render();`,ctx);
+vm.runInContext(`snapshot={streams:[{symbol:'SOXL',timeframe:'5',source:'robinhood:5minute:regular:split',bar_count:25,bars:[{time:'2026-11-17T14:35:00Z',open:10,high:11,low:9.5,close:10.8,volume:100}],events:[],transport_rtt_ms:14.2,quote_telemetry:{bid:10.79,ask:10.81,mid:10.80,spread:0.02,spread_bps:18.5},state:{context:'range_or_transition'},summary:{decision_brief:{stance:'WAIT_NO_EDGE',order_environment:'LIMIT_BLSH_FAVORED',market_cycle_read:{context:'range_or_transition',phase:'tight_range',efficiency_20:0.25,range_location_pct:0.5,volatility_regime:'NORMAL',rvol_20:1.1},htf_context:{htf_timeframe:'D',htf_source:'robinhood:day:regular:split',htf_context:'trend_up',htf_ema20_relation:'above',alignment:'COUNTER_HTF',htf_freshness:'RECENT',htf_readiness:'READY_FOR_RESEARCH',htf_levels_near_price:[{label:'HTF SwHi',price:11.5}]},setups_evaluated:[{family:'double_bottom',status:'confirmed',direction:'long',planned_rr:0.8,current_close_rr:0.7,early_rr:1.4,breakout_bar_rr:1.2,rr_warning:'NEGATIVE_EX_ANTE_RR',path_blocked:true,blocking_levels:[{label:'PDH',price:11.0,headroom_r:0.4}],quote_feasibility:{spread_bps:18.5,spread_to_target_ratio:0.2,cost_warning:true},empirical_baseline:{n:8,target_before_stop_rate:0.5,trigger_path_resolved_n:3,trigger_path_low_sample_warning:true,triggered_target_before_stop_rate:0.667,low_sample_warning:true,probability:null}}],pro_reasons:['Early entry <img src=x> improves R:R'],con_reasons:['Path blocked by PDH'],invalidation_playbook:['IF price <= 9.5 THEN exit']}}}]};render();`,ctx);
 function allText(el){return el.textContent+el.children.map(allText).join('\n')}
 function hasTag(el,t){return el.tag===t||el.children.some(c=>hasTag(c,t))}
 console.log(JSON.stringify({stance:elements['copilot-stance'].textContent,env:elements['copilot-env'].textContent,body:allText(elements['copilot-body']),meta:elements.meta.textContent,hasImg:hasTag(elements['copilot-body'],'img')}));
@@ -433,6 +462,9 @@ console.log(JSON.stringify({stance:elements['copilot-stance'].textContent,env:el
         for token in ('PATH BLOCKED', 'COST WARNING', 'NEGATIVE_EX_ANTE_RR', 'PDH', '<img src=x>', 'IF price <= 9.5 THEN exit', '18.5 bps'):
             self.assertIn(token, data['body'])
         self.assertIn('14.2', data['meta'])
+        self.assertIn('触发后可判定 3 例', data['body'])
+        self.assertIn('先达目标 66.7%', data['body'])
+        self.assertIn('触发后样本偏少', data['body'])
 
 
 if __name__ == '__main__':

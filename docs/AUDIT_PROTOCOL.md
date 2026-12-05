@@ -48,3 +48,9 @@ Until these labels exist, `precision`, `recall`, `insight_accuracy` are null and
 ## Display-noise projection
 
 The raw event tape is retained unchanged. Audit summaries also run the presentation projector with the service default (`min_priority=3`, `cooldown_minutes=15`). `display_projection` contains configuration, filtering statistics, groups by session, and mean groups per session/hour, not full group contents. The hourly denominator is the sum of observed bar durations; overnight time and missing bars do not inflate coverage. Editorial priority is not confidence. A first-ten-group sample is written only to local `display_examples.jsonl` for inspection, not public redistribution. Changing the display filter does not improve detector accuracy.
+
+## Interpreting audit-edge output
+
+`target_before_stop_rate` retains the original price-barrier statistic, including pre-trigger invalidations and same-bar ambiguities in its denominator. For a setup with a specified trigger, use `triggered_target_before_stop_rate` to inspect the fraction that reached the target first among unambiguous post-trigger outcomes. Its denominator is `trigger_path_resolved_n`, and a zero denominator produces JSON `null`. The `trigger_path_low_sample_warning` applies the configured minimum to this denominator.
+
+`trigger_path_counts` shows where the other observations went, including cancellation before activation, an opening already at or through the target, ambiguous intrabar ordering, and censoring at the data boundary. Older audit records contribute to `trigger_path_missing_n`. All of these fields describe observed OHLC paths. Executable fills, fees and account returns belong to a separate simulation.

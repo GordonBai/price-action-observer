@@ -515,8 +515,18 @@ class Journal:
             ))
         if not candidates:
             return None
-        candidates.sort(key=lambda pair: pair[0], reverse=True)
-        chosen = candidates[0][1]
+        # A source can look ready until it is cut back to the local close.
+        # Prefer the highest-ranked usable prefix and retain a diagnostic if none qualify.
+        fallback = None
+        for _, candidate in sorted(candidates, key=lambda pair: pair[0], reverse=True):
+            projected = self._htf_at_close(candidate, latest_dt, now)
+            if projected['ready'] and projected['freshness'] == 'RECENT':
+                return projected
+            if fallback is None:
+                fallback = projected
+        return fallback
+
+    def _htf_at_close(self, chosen, latest_dt, now):
         htf_bars = list(chosen['bars'])
         htf_events = list(chosen['events'])
         htf_state = chosen['state']
@@ -619,7 +629,7 @@ class Journal:
                 htf_stream = self._select_htf_stream(symbol, timeframe, source, prepared, item['last_dt'], now)
                 summary = summarize_stream(
                     item['bars'], item['events'], item['state'], item['native_interpretation'],
-                    focus_bars=focus_bars, target_parents=item['target_parents'],
+                    focus_bars=focus_bars, target_parents=item['target_parents'], stream_readiness=item['readiness'],
                     htf_stream=htf_stream, quote_telemetry=item['quote_telemetry'], edge_baseline=edge_baseline,
                 )
                 result.append(dict(

@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from .core import Bar, parse_time
 from .replay import run_replay
-from .timeframes import consecutive_daily
+from .timeframes import calendar, consecutive_daily, daily_close, daily_session
 
 NY = ZoneInfo('America/New_York')
 
@@ -165,6 +165,39 @@ def _valid_setup_geometry(direction: str, trigger: float, stop: float, target: f
     return trigger > 0 and target > 0 and target < trigger < stop
 
 
+def _portfolio_bar_batches(streams: Mapping[str, Sequence[Bar]]) -> list[tuple[str, list[tuple[str, int, Bar]]]]:
+    timeline = defaultdict(list)
+    daily_intervals = {}
+    for sym, bars in streams.items():
+        for idx, bar in enumerate(bars):
+            stamp = bar.time
+            if bar.timeframe == 'D':
+                if bar.time not in daily_intervals:
+                    session = daily_session(parse_time(bar.time))
+                    daily_intervals[bar.time] = (
+                        calendar().session_open(session).to_pydatetime(),
+                        daily_close(session).isoformat(),
+                    )
+                _, stamp = daily_intervals[bar.time]
+            timeline[stamp].append((sym, idx, bar))
+
+    batches = sorted(timeline.items())
+    previous_close = None
+    for stamp, batch in batches:
+        closed = parse_time(stamp)
+        opening_times = {
+            daily_intervals[bar.time][0]
+            if bar.timeframe == 'D' else closed - timedelta(minutes=int(bar.timeframe))
+            for _, _, bar in batch
+        }
+        if len({sym for sym, _, _ in batch}) != len(batch):
+            raise ValueError('duplicate portfolio bar interval for a symbol')
+        if len(opening_times) != 1 or (previous_close is not None and min(opening_times) < previous_close):
+            raise ValueError('portfolio bars must have identical or non-overlapping time intervals')
+        previous_close = closed
+    return batches
+
+
 def evaluate_portfolio(
     bars_by_symbol: Mapping[str, Sequence[Bar | Mapping]],
     events_by_symbol: Mapping[str, Sequence[Mapping]] | None = None,
@@ -179,6 +212,18 @@ def evaluate_portfolio(
     using ``risk_per_share = abs(entry - stop) + gap_buffer_atr * atr``,
     enforces ``max_position_weight``, ``max_gross_exposure``, and optional
     ``max_sector_exposure``, and tracks ``planned_rr`` separately from ``fill_rr``.
+
+    For bars with the same close timestamp, allocate opening entries against
+    opening marks before releasing proceeds from concurrent opening exits.
+    Opening exits can fund intrabar entries. Allocate all intrabar entries
+    before settling intrabar exits because OHLC does not establish the order
+    across symbols. Prioritize symbols alphabetically within each entry phase.
+    Close prices, time exits, and newly confirmed signals are processed last.
+    Bars across symbols may share identical time intervals or be disjoint.
+    Overlapping bars with different intervals raise ``ValueError`` because
+    processing them by close could fund earlier fills with later information.
+    The equity curve uses the actual XNYS close for daily bars, including
+    bars supplied with a legacy midnight timestamp.
     """
     if config is not None and config_overrides:
         merged = {**asdict(config), **config_overrides}
@@ -196,6 +241,7 @@ def evaluate_portfolio(
     if any(not bars for bars in streams.values()):
         raise ValueError('each symbol must have at least one bar')
 
+    batches = _portfolio_bar_batches(streams)
     events_map = {}
     rejected_orders = []
     for sym in symbols:
@@ -207,18 +253,15 @@ def evaluate_portfolio(
     sectors = {sym: (sector_map[sym] if sector_map and sym in sector_map else sym) for sym in symbols}
     sector_cap = cfg.max_sector_exposure if cfg.max_sector_exposure is not None else cfg.max_gross_exposure
 
-    timeline = defaultdict(list)
-    for sym in symbols:
-        for idx, b in enumerate(streams[sym]):
-            timeline[b.time].append((sym, idx, b))
-
     cash = float(cfg.initial_capital)
     rate = cfg.cost_bps / 10_000.0
+    leverage = max(0.0, cfg.max_gross_exposure - 1.0)
+    short_proceeds = 0.0
     positions: dict[str, dict] = {}
     pending: dict[str, dict | None] = {sym: None for sym in symbols}
     seg_history: dict[str, list[Bar]] = {sym: [] for sym in symbols}
     prev_bar: dict[str, Bar | None] = {sym: None for sym in symbols}
-    last_close: dict[str, float] = {}
+    marks: dict[str, float] = {}
     trades = []
     curve = []
     peak_equity = cash
@@ -231,7 +274,7 @@ def evaluate_portfolio(
         gross_mv = 0.0
         sec_mv = defaultdict(float)
         for sym, pos in positions.items():
-            mark = last_close[sym]
+            mark = marks[sym]
             sign = 1.0 if pos['direction'] == 'long' else -1.0
             notional = pos['shares'] * mark
             net_mv += sign * notional
@@ -241,7 +284,7 @@ def evaluate_portfolio(
         return equity, gross_mv, net_mv, sec_mv
 
     def close_position(sym: str, bar: Bar, raw_exit: float, reason: str, ambiguous: bool = False):
-        nonlocal cash
+        nonlocal cash, short_proceeds
         pos = positions.pop(sym)
         sign = 1.0 if pos['direction'] == 'long' else -1.0
         adj_exit = raw_exit * (1.0 - sign * rate)
@@ -256,6 +299,8 @@ def evaluate_portfolio(
         net_pnl = sign * (adj_exit - pos['cost_adjusted_entry']) * shares - borrow_cost
         exit_gap_slip = max(0.0, sign * (pos['stop'] - raw_exit)) if reason == 'stop' else 0.0
         entry_notional = pos['entry_price'] * shares
+        if pos['direction'] == 'short':
+            short_proceeds -= entry_notional
         trades.append({
             'symbol': sym,
             'sector': sectors[sym],
@@ -291,48 +336,8 @@ def evaluate_portfolio(
             'holding_bars': pos['holding_bars'],
         })
 
-    for stamp in sorted(timeline):
-        batch = sorted(timeline[stamp], key=lambda item: item[0])
-        for sym, _, b in batch:
-            last_close[sym] = b.close
-            prev = prev_bar[sym]
-            if prev is not None:
-                is_break, is_intraday_gap = _is_segment_break(prev, b)
-                if is_break:
-                    seg_history[sym] = []
-                    if b.timeframe != 'D':
-                        pending[sym] = None
-                        if is_intraday_gap and sym in positions:
-                            close_position(sym, b, b.open, 'data_gap_exit')
-            seg_history[sym].append(b)
-            prev_bar[sym] = b
-
-        # 1) Exit active positions first on each bar
-        for sym, _, b in batch:
-            pos = positions.get(sym)
-            if not pos:
-                continue
-            pos['holding_bars'] += 1
-            sign = 1.0 if pos['direction'] == 'long' else -1.0
-            op = sign * b.open
-            fav = b.high if sign > 0 else -b.low
-            adv = b.low if sign > 0 else -b.high
-            stp = sign * pos['stop']
-            tgt = sign * pos['target']
-            if op <= stp:
-                close_position(sym, b, b.open, 'stop', False)
-            elif op >= tgt:
-                close_position(sym, b, pos['target'], 'target', False)
-            elif adv <= stp and fav >= tgt:
-                close_position(sym, b, pos['stop'], 'stop', True)
-            elif adv <= stp:
-                close_position(sym, b, pos['stop'], 'stop', False)
-            elif fav >= tgt:
-                close_position(sym, b, pos['target'], 'target', False)
-            elif cfg.max_holding_bars is not None and pos['holding_bars'] >= cfg.max_holding_bars:
-                close_position(sym, b, b.close, 'time_exit', False)
-
-        # 2) Evaluate pending entries using updated shared cash/equity pool
+    def fill_entries(batch, *, at_open: bool):
+        nonlocal cash, short_proceeds
         for sym, idx, b in batch:
             pend = pending[sym]
             if not pend or sym in positions:
@@ -353,12 +358,14 @@ def evaluate_portfolio(
             trig = sign * pend['trigger']
             stp = sign * pend['stop']
             tgt = sign * pend['target']
+            if (op >= trig) != at_open:
+                continue
             if op <= stp:
                 rejected_orders.append({'symbol': sym, 'event_id': pend.get('id'), 'reason': 'cancelled_before_trigger'})
                 pending[sym] = None
                 continue
-            if fav >= trig:
-                raw_entry = max(b.open, pend['trigger']) if sign > 0 else min(b.open, pend['trigger'])
+            if at_open or fav >= trig:
+                raw_entry = b.open if at_open else pend['trigger']
                 if sign * raw_entry >= tgt or sign * raw_entry <= stp:
                     rejected_orders.append({'symbol': sym, 'event_id': pend.get('id'), 'reason': 'skipped_no_reward'})
                     pending[sym] = None
@@ -367,11 +374,24 @@ def evaluate_portfolio(
                 atr = pend['atr_at_signal']
                 eff_risk = abs(raw_entry - pend['stop']) + cfg.gap_buffer_atr * atr
                 qty_risk = (equity * cfg.risk_budget_pct) / eff_risk if eff_risk > 0 else 0.0
-                gross_headroom = max(0.0, equity * cfg.max_gross_exposure - gross_mv)
-                sector_headroom = max(0.0, equity * sector_cap - sec_mv[sectors[sym]])
-                pool_headroom = max(0.0, equity - gross_mv) if cfg.max_gross_exposure <= 1.0 else gross_headroom
-                max_notional = min(equity * cfg.max_position_weight, gross_headroom, sector_headroom, pool_headroom)
-                qty_cap = max_notional / raw_entry if raw_entry > 0 else 0.0
+                # Entry fees reduce equity and spendable cash at the fill.
+                fee_per_share = raw_entry * rate
+                cap_limits = [
+                    (cfg.max_position_weight, 0.0),
+                    (cfg.max_gross_exposure, gross_mv),
+                    (sector_cap, sec_mv[sectors[sym]]),
+                ]
+                qty_cap = min(
+                    (equity * cap - exposure) / (raw_entry + fee_per_share * cap)
+                    for cap, exposure in cap_limits
+                )
+                # A short fill cannot spend its own sale proceeds or finance
+                # another entry. The gross cap governs short notional.
+                cash_per_share = raw_entry + fee_per_share if sign > 0 else fee_per_share
+                buying_power = cash - short_proceeds + leverage * equity
+                funding_per_share = cash_per_share + leverage * fee_per_share
+                if funding_per_share > 0:
+                    qty_cap = min(qty_cap, buying_power / funding_per_share)
                 raw_qty = min(qty_risk, qty_cap)
                 shares = raw_qty if cfg.allow_fractional_shares else float(math.floor(raw_qty))
                 if shares <= 0:
@@ -382,6 +402,9 @@ def evaluate_portfolio(
                     continue
                 adj_entry = raw_entry * (1.0 + sign * rate)
                 cash -= sign * shares * adj_entry
+                if sign < 0:
+                    short_proceeds += shares * raw_entry
+                marks[sym] = raw_entry
                 planned_rr = abs(pend['target'] - pend['trigger']) / abs(pend['trigger'] - pend['stop'])
                 fill_rr = abs(pend['target'] - raw_entry) / abs(raw_entry - pend['stop'])
                 entry_gap_slip = max(0.0, sign * (raw_entry - pend['trigger']))
@@ -406,16 +429,66 @@ def evaluate_portfolio(
                     'holding_bars': 0,
                 }
                 pending[sym] = None
-                if adv <= stp:
-                    close_position(sym, b, pend['stop'], 'stop', True)
-                elif fav >= tgt:
-                    close_position(sym, b, pend['target'], 'target', False)
             elif adv <= stp:
                 rejected_orders.append({'symbol': sym, 'event_id': pend.get('id'), 'reason': 'cancelled_before_trigger'})
                 pending[sym] = None
 
-        # 3) Intraday EOD flatten if enabled, then arm new bar-close signals
+    eof_open = False
+    for stamp, batch in batches:
+        held_at_open = set(positions)
+        gap_exits = set()
+        for sym, _, b in batch:
+            marks[sym] = b.open
+            prev = prev_bar[sym]
+            if prev is not None:
+                is_break, is_intraday_gap = _is_segment_break(prev, b)
+                if is_break:
+                    seg_history[sym] = []
+                    if b.timeframe != 'D':
+                        pending[sym] = None
+                        if is_intraday_gap and sym in positions:
+                            gap_exits.add(sym)
+            prev_bar[sym] = b
+
+        fill_entries(batch, at_open=True)
+        for sym, _, b in batch:
+            if sym not in held_at_open:
+                continue
+            pos = positions[sym]
+            if sym in gap_exits:
+                close_position(sym, b, b.open, 'data_gap_exit')
+                continue
+            pos['holding_bars'] += 1
+            sign = 1.0 if pos['direction'] == 'long' else -1.0
+            opening_price = sign * b.open
+            if opening_price <= sign * pos['stop']:
+                close_position(sym, b, b.open, 'stop')
+            elif opening_price >= sign * pos['target']:
+                close_position(sym, b, pos['target'], 'target')
+
+        fill_entries(batch, at_open=False)
+        for sym, _, b in batch:
+            pos = positions.get(sym)
+            if not pos:
+                continue
+            sign = 1.0 if pos['direction'] == 'long' else -1.0
+            fav = b.high if sign > 0 else -b.low
+            adv = b.low if sign > 0 else -b.high
+            if adv <= sign * pos['stop']:
+                triggered_intrabar = sym not in held_at_open and sign * b.open < sign * pos['trigger']
+                ambiguous = triggered_intrabar or fav >= sign * pos['target']
+                close_position(sym, b, pos['stop'], 'stop', ambiguous)
+            elif fav >= sign * pos['target']:
+                close_position(sym, b, pos['target'], 'target')
+
+        # Publish closing marks, settle scheduled exits, then arm new signals.
         for sym, idx, b in batch:
+            marks[sym] = b.close
+            seg_history[sym].append(b)
+            pos = positions.get(sym)
+            if (pos and cfg.max_holding_bars is not None
+                    and pos['holding_bars'] >= cfg.max_holding_bars):
+                close_position(sym, b, b.close, 'time_exit')
             local = parse_time(b.time).astimezone(NY)
             if b.timeframe != 'D' and cfg.flatten_intraday_eod and local.time().replace(tzinfo=None) == time(16, 0):
                 if sym in positions:
@@ -440,6 +513,13 @@ def evaluate_portfolio(
                     'atr_at_signal': _segment_atr(seg_history[sym]),
                 }
 
+        if stamp == batches[-1][0]:
+            eof_open = bool(positions)
+            for sym in sorted(positions):
+                last = streams[sym][-1]
+                close_position(sym, last, last.close, 'end_of_data_mark_not_fill')
+
+        # Exposure statistics sample the same closing state as the curve.
         equity, gross_mv, net_mv, _ = account_metrics()
         peak_equity = max(peak_equity, equity)
         dd = 1.0 - (equity / peak_equity) if peak_equity > 0 else 0.0
@@ -457,16 +537,6 @@ def evaluate_portfolio(
             'open_positions': len(positions),
             'drawdown': dd,
         })
-
-    eof_open = bool(positions)
-    for sym in sorted(list(positions)):
-        close_position(sym, streams[sym][-1], streams[sym][-1].close, 'end_of_data_mark_not_fill', False)
-    if eof_open and curve:
-        equity, gross_mv, net_mv, _ = account_metrics()
-        curve[-1].update(
-            equity=equity, cash=cash, gross_exposure=gross_mv,
-            net_exposure=net_mv, gross_exposure_pct=0.0, open_positions=0,
-        )
 
     final_equity = cash
     n = len(trades)

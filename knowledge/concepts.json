@@ -2794,7 +2794,7 @@
           {
             "path": "pa_lens/context_summary.py",
             "symbols": "_htf_alignment; _htf_levels_and_ema",
-            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+            "sha256": "cc63911c9f6a51eb4564a0422fff060aa77b5e8c7b8e094de96f92395311e2bb"
           }
         ],
         "limits": "The detector aggregates complete aligned five-minute windows. The journal compares eligible local and higher-timeframe streams for directional agreement and nearby reference levels.",
@@ -3106,7 +3106,7 @@
           {
             "path": "pa_lens/context_summary.py",
             "symbols": "_evaluate_live_setups",
-            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+            "sha256": "cc63911c9f6a51eb4564a0422fff060aa77b5e8c7b8e094de96f92395311e2bb"
           }
         ],
         "limits": "The engine records a gap in prior-segment ATR units and the brief compares quoted spread with target distance when quotes are available. These measures do not establish auction liquidity or executable size.",
@@ -3850,7 +3850,7 @@
           {
             "path": "pa_lens/context_summary.py",
             "symbols": "_build_decision_brief",
-            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+            "sha256": "cc63911c9f6a51eb4564a0422fff060aa77b5e8c7b8e094de96f92395311e2bb"
           }
         ],
         "limits": "The rolling 20-bar range has bottom, middle and top thirds. The decision brief identifies middle-third friction in a limit-order environment. Limit entries and fills require separate evaluation.",
@@ -4044,7 +4044,7 @@
           {
             "path": "pa_lens/context_summary.py",
             "symbols": "_level_candidates; _key_levels",
-            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+            "sha256": "cc63911c9f6a51eb4564a0422fff060aa77b5e8c7b8e094de96f92395311e2bb"
           }
         ],
         "limits": "Enumerates candidate structural/native reference levels (SwHi/SwLo, PDH/PDL, 20B Hi/Lo, MM, EMA20/VWAP/Pivots) and close-to-level ATR distances only; does not detect buy/sell vacuum acceleration, magnet pull, or automatic reversals at magnets.",
@@ -4150,7 +4150,7 @@
           {
             "path": "pa_lens/context_summary.py",
             "symbols": "_build_decision_brief",
-            "sha256": "5cd2e905abc7b701853412ed75682cb6380664f1cd640013ccd8d478b0f74101"
+            "sha256": "cc63911c9f6a51eb4564a0422fff060aa77b5e8c7b8e094de96f92395311e2bb"
           }
         ],
         "limits": "The first two bars after a frozen breakout can emit a weak-follow-through observation. The brief explains the warning. Scalp/swing switching and trailing exits require separate rules.",
@@ -4361,7 +4361,7 @@
           {
             "path": "pa_lens/portfolio_eval.py",
             "symbols": "evaluate_portfolio; evaluate_option_entry; evaluate_option_roll",
-            "sha256": "049c24504b30eec7473ec2e06f14bdcccf59f34c7671e666ac1b8d0fd1c4f735"
+            "sha256": "6e15bdc81794109a2c43a6531823173934633d2f518af543cee16f6ecd8ab04c"
           }
         ],
         "limits": "The portfolio evaluator buffers gap risk and models option value, spreads and rolls from supplied contract data. Historical option fills, assignment and a calibrated conversion from PA evidence to trade selection remain outside this model.",

@@ -835,7 +835,16 @@ function renderDecisionBrief(stream) {
    }
    if (s.empirical_baseline) {
     const eb = s.empirical_baseline;
-    const rate = eb.target_before_stop_rate != null ? ' · target_first=' + displayNumber(eb.target_before_stop_rate * 100, 1) + '%' : '';
+    let rate = '';
+    if (eb.trigger_path_resolved_n != null) {
+     rate = ' · 触发后可判定 ' + eb.trigger_path_resolved_n + ' 例';
+     if (eb.triggered_target_before_stop_rate != null) {
+      rate += ' · 先达目标 ' + displayNumber(eb.triggered_target_before_stop_rate * 100, 1) + '%';
+     }
+     if (eb.trigger_path_low_sample_warning) rate += ' · 触发后样本偏少';
+    } else if (eb.target_before_stop_rate != null) {
+     rate = ' · 旧版价格路径先达目标 ' + displayNumber(eb.target_before_stop_rate * 100, 1) + '%';
+    }
     card.append(node('div', '样本基线 (probability=None): n=' + (eb.n ?? 0) + rate + (eb.low_sample_warning ? ' · LOW SAMPLE' : ''), 'setup-meta'));
    }
    list.append(card);

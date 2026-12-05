@@ -160,7 +160,7 @@ def _focused_summary(stream, focus_bars):
         return summary
     return summarize_stream(stream['bars'], stream['events'], stream['state'],
                             stream.get('native_interpretation'), focus_bars=focus_bars,
-                            quote_telemetry=stream.get('quote_telemetry'))
+                            quote_telemetry=stream.get('quote_telemetry'), stream_readiness=stream.get('readiness'))
 
 
 def _session_close(stamp):

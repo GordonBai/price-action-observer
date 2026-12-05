@@ -468,6 +468,99 @@ class StreamSummaryTests(unittest.TestCase):
         warmup = summarize_stream(tape[:2], [], {'context': 'warmup', 'bars_in_segment': 2})
         self.assertEqual(warmup['decision_brief']['stance'], 'OBSERVATION_ONLY')
 
+    def test_explicit_main_readiness_limits_stance_and_preserves_setups(self):
+        tape = bars(24)
+        setup = event('db', tape[-1], 'double_bottom', 'confirmed', trigger=102, stop=100, target=108)
+        state = {'context': 'trend_up'}
+        legacy = summarize_stream(tape, [setup], state)
+        healthy = summarize_stream(tape, [setup], state, stream_readiness='READY_FOR_RESEARCH')
+        self.assertEqual(healthy, legacy)
+        self.assertEqual(healthy['decision_brief']['stance'], 'CANDIDATE_WATCH')
+        for readiness in ('STALE', 'FUTURE', 'WARMUP', 'TRANSPORT_ERROR', 'DATA_REVIEW_REQUIRED',
+                          'DATA_QUALITY_UNKNOWN', 'PARTIAL_DATA', 'NO_USABLE_BARS', 'NOT_READY'):
+            with self.subTest(readiness=readiness):
+                limited = summarize_stream(tape, [setup], state, stream_readiness=readiness)
+                self.assertEqual(limited['decision_brief']['stance'], 'OBSERVATION_ONLY')
+                self.assertIn(readiness, limited['decision_brief']['con_reasons'][0])
+                self.assertEqual(limited['active_structures'], healthy['active_structures'])
+                self.assertEqual(limited['decision_brief']['setups_evaluated'],
+                                 healthy['decision_brief']['setups_evaluated'])
+
+    def test_htf_limitations_exclude_direction_ema_and_level_evidence(self):
+        tape = bars(24)
+        long = event('db', tape[-1], 'double_bottom', 'confirmed', trigger=102, stop=100, target=108)
+        short = event('dt', tape[-1], 'double_top', 'confirmed', trigger=98, stop=100, target=92)
+        short['direction'] = 'short'
+        state = {'context': 'trend_up'}
+        higher = {
+            'timeframe': 'D', 'source': 'test', 'freshness': 'RECENT',
+            'readiness': 'READY_FOR_RESEARCH', 'ready': True,
+            'data_quality': {'status': 'NO_QUARANTINED_OBSERVATIONS', 'quarantined_count': 0},
+            'bars': [dict(tape[0], high=103)],
+            'state': {'context': 'trend_down', 'market_cycle': {'always_in_lean': 'bear'},
+                      'local_indicators': {'ema20': {'value': 103.5}}},
+        }
+        healthy = summarize_stream(tape, [long, short], state, htf_stream=higher)
+        evaluated = {row['id']: row for row in healthy['decision_brief']['setups_evaluated']}
+        self.assertEqual(evaluated['db']['htf_alignment'], 'COUNTER_HTF')
+        self.assertEqual(evaluated['dt']['htf_alignment'], 'ALIGNED')
+        self.assertTrue(evaluated['db']['path_blocked'])
+        self.assertEqual(evaluated['db']['blocking_levels'][0]['source'], 'htf')
+        self.assertEqual(healthy['htf_alignment']['htf_ema20_value'], 103.5)
+        unrestricted = summarize_stream(tape, [long, short], state)
+        for changes, reason in (
+            ({'freshness': 'STALE'}, 'STALE'),
+            ({'freshness': 'FUTURE'}, 'FUTURE'),
+            ({'readiness': 'DATA_REVIEW_REQUIRED'}, 'DATA_REVIEW_REQUIRED'),
+            ({'readiness': 'TRANSPORT_ERROR'}, 'TRANSPORT_ERROR'),
+            ({'readiness': 'PARTIAL_DATA'}, 'PARTIAL_DATA'),
+            ({'readiness': 'WARMUP'}, 'WARMUP'),
+            ({'ready': False}, 'NOT_READY'),
+            ({'data_quality': {'quarantined_count': 1}}, 'DATA_REVIEW_REQUIRED'),
+            ({'data_quality_flags': ['DATA_QUALITY_UNKNOWN']}, 'DATA_QUALITY_UNKNOWN'),
+            ({'data_quality': {'acquisition_status': 'NO_USABLE_BARS'}}, 'NO_USABLE_BARS'),
+            ({'state': dict(higher['state'], data_quality='DATA_QUALITY_UNKNOWN')}, 'DATA_QUALITY_UNKNOWN'),
+        ):
+            with self.subTest(changes=changes):
+                limited = summarize_stream(tape, [long, short], state, htf_stream={**higher, **changes})
+                htf = limited['htf_alignment']
+                self.assertEqual(htf['alignment'], 'UNAVAILABLE')
+                self.assertEqual(htf['htf_market_cycle'], {})
+                self.assertNotEqual(htf['htf_context'], 'trend_down')
+                self.assertIsNone(htf['htf_ema20_value'])
+                self.assertEqual(htf['htf_levels_near_price'], [])
+                self.assertEqual(limited['key_levels'], unrestricted['key_levels'])
+                brief = limited['decision_brief']
+                self.assertEqual(brief['stance'], 'CANDIDATE_WATCH')
+                self.assertEqual(brief['setups_evaluated'], unrestricted['decision_brief']['setups_evaluated'])
+                self.assertTrue(any(reason in item for item in brief['con_reasons']))
+                self.assertFalse(any('HTF' in item for item in brief['pro_reasons'] + brief['invalidation_playbook']))
+
+    def test_brief_baseline_rate_is_conditioned_on_resolved_post_trigger_paths(self):
+        tape = bars(24)
+        setup = event('db', tape[-1], 'double_bottom', 'confirmed', trigger=102, stop=100, target=108)
+        state = {'context': 'trend_up'}
+        baseline = {'n': 20, 'target_before_stop_rate': 0.9}
+        for fields, bucket, expected in (
+            ({}, 'pro_reasons', 'legacy barrier rate=90.0%'),
+            ({'trigger_path_resolved_n': 12, 'triggered_target_before_stop_rate': 0.25},
+             'pro_reasons', '12 resolved post-trigger paths, target before stop among those paths=25.0%'),
+            ({'trigger_path_resolved_n': 4, 'triggered_target_before_stop_rate': 0.25,
+              'trigger_path_low_sample_warning': True},
+             'con_reasons', '4 resolved post-trigger paths, target before stop among those paths=25.0%'),
+            ({'trigger_path_resolved_n': 0, 'triggered_target_before_stop_rate': None},
+             'con_reasons', '0 resolved post-trigger paths, probability=None'),
+        ):
+            with self.subTest(fields=fields):
+                summary = summarize_stream(tape, [setup], state, edge_baseline={**baseline, **fields})
+                brief = summary['decision_brief']
+                reason, = [item for item in brief[bucket] if 'post-hoc baseline' in item]
+                self.assertIn(expected, reason)
+                if fields:
+                    self.assertNotIn('90.0%', reason)
+                if bucket == 'con_reasons':
+                    self.assertFalse(any('post-hoc baseline' in item for item in brief['pro_reasons']))
+
     def test_later_htf_snapshot_cannot_change_prefix_levels_or_direction(self):
         from pa_lens.core import Bar, Engine
 
@@ -488,6 +581,15 @@ class StreamSummaryTests(unittest.TestCase):
         for key in ('alignment', 'htf_context', 'htf_ema20_value', 'htf_levels_near_price'):
             self.assertEqual(actual[key], expected[key], key)
         self.assertEqual(actual['alignment'], 'ALIGNED')
+        for flags in ({'freshness': 'FUTURE'}, {'readiness': 'DATA_REVIEW_REQUIRED'},
+                      {'data_quality': {'acquisition_status': 'PARTIAL_DATA'}}):
+            with self.subTest(flags=flags):
+                restricted = summarize_stream(tape, [], local, htf_stream={**later, **flags})
+                htf = restricted['htf_alignment']
+                self.assertEqual(htf['alignment'], 'UNAVAILABLE')
+                self.assertIsNone(htf['htf_ema20_value'])
+                self.assertEqual(htf['htf_levels_near_price'], [])
+                self.assertFalse(any(row['source'] == 'htf' for row in restricted['key_levels']))
         state_only = dict(prefix, bars=[], state={'context': 'trend_down', 'last_bar': higher[-1]})
         stale = summarize_stream(tape, [], local, htf_stream=state_only)['htf_alignment']
         self.assertEqual(stale['alignment'], 'UNAVAILABLE')

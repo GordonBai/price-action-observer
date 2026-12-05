@@ -307,6 +307,213 @@ class PortfolioEvalTests(unittest.TestCase):
             places=6,
         )
 
+    def test_same_close_mark_cannot_resize_opening_or_intrabar_entry(self):
+        for opening_entry in (True, False):
+            with self.subTest(opening_entry=opening_entry):
+                b_open = 101 if opening_entry else 100
+                bbb = _daily_bars('BBB', [100, 100, (b_open, 105, 100, 100)])
+                events = {
+                    'AAA': [{'id': 'a', 'status': 'confirmed', 'direction': 'long',
+                             'observed_at': bbb[0].time, 'trigger': 101, 'stop': 95, 'target': 190}],
+                    'BBB': [{'id': 'b', 'status': 'confirmed', 'direction': 'long',
+                             'observed_at': bbb[1].time, 'trigger': 101, 'stop': 95, 'target': 120}],
+                }
+
+                def replay(a_close):
+                    aaa = _daily_bars('AAA', [100, (100, 103, 100, 101), (101, 150, 100, a_close)])
+                    return evaluate_portfolio(
+                        {'AAA': aaa, 'BBB': bbb}, events_by_symbol=events, initial_capital=10_000,
+                        risk_budget_pct=0.5, gap_buffer_atr=0, max_position_weight=0.5, cost_bps=0,
+                    )
+
+                low, high = replay(101), replay(150)
+                low_b = next(trade for trade in low['trades'] if trade['symbol'] == 'BBB')
+                high_b = next(trade for trade in high['trades'] if trade['symbol'] == 'BBB')
+                self.assertEqual(low_b['shares'], 49)
+                self.assertEqual(high_b['shares'], low_b['shares'])
+                self.assertGreater(high['summary']['final_equity'], low['summary']['final_equity'])
+
+    def test_exit_proceeds_only_fund_later_phases(self):
+        # AAA uses the entire pool. BBB can enter only after a known opening
+        # exit, or after the close of the bar that settled an intrabar/time exit.
+        for exit_kind, a_last in (
+            ('opening', (120, 121, 119, 120)),
+            ('intrabar', (100, 121, 99, 120)),
+            ('time', (100, 119, 99, 118)),
+        ):
+            for opening_entry in (True, False):
+                with self.subTest(exit_kind=exit_kind, opening_entry=opening_entry):
+                    aaa = _daily_bars('AAA', [98, (99, 101, 99, 100), a_last])
+                    b_open = 100 if opening_entry else 99
+                    bbb = _daily_bars('BBB', [98, 99, (b_open, 105, 98, 101)])
+                    events = {
+                        'AAA': [{'id': 'a', 'status': 'confirmed', 'direction': 'long',
+                                 'observed_at': aaa[0].time, 'trigger': 100, 'stop': 97, 'target': 120}],
+                        'BBB': [{'id': 'b', 'status': 'confirmed', 'direction': 'long',
+                                 'observed_at': bbb[1].time, 'trigger': 100, 'stop': 97, 'target': 120}],
+                    }
+                    res = evaluate_portfolio(
+                        {'AAA': aaa, 'BBB': bbb}, events_by_symbol=events, initial_capital=10_000,
+                        risk_budget_pct=0.5, gap_buffer_atr=0, max_position_weight=1,
+                        max_holding_bars=1, cost_bps=0,
+                    )
+                    expected = ['AAA', 'BBB'] if exit_kind == 'opening' and not opening_entry else ['AAA']
+                    self.assertEqual([t['symbol'] for t in res['trades']], expected)
+                    self.assertEqual(res['trades'][0]['exit_reason'], 'time_exit' if exit_kind == 'time' else 'target')
+                    self.assertAlmostEqual(
+                        res['summary']['final_equity'], 10_000 + sum(t['net_pnl'] for t in res['trades']),
+                    )
+
+    def test_concurrent_entry_reservations_and_phase_priority(self):
+        def replay(a_open, reverse=False):
+            aaa = _daily_bars('AAA', [99, (a_open, 121, 98, 119)])
+            bbb = _daily_bars('BBB', [99, (99, 105, 98, 100)])
+            streams = [('AAA', aaa), ('BBB', bbb)]
+            events = {
+                sym: [{'id': sym, 'status': 'confirmed', 'direction': 'long',
+                       'observed_at': bars[0].time, 'trigger': 100, 'stop': 97, 'target': 120}]
+                for sym, bars in streams
+            }
+            return evaluate_portfolio(
+                dict(reversed(streams) if reverse else streams), events_by_symbol=events,
+                initial_capital=10_000, risk_budget_pct=0.5, gap_buffer_atr=0,
+                max_position_weight=1, max_gross_exposure=1, cost_bps=500,
+                allow_fractional_shares=True, sector_map={'AAA': 'shared', 'BBB': 'shared'},
+            )
+
+        for a_open in (99, 100):
+            with self.subTest(a_open=a_open):
+                res = replay(a_open)
+                self.assertEqual(res, replay(a_open, reverse=True))
+                self.assertEqual([t['symbol'] for t in res['trades']], ['AAA'])
+                self.assertAlmostEqual(res['trades'][0]['cost_adjusted_entry'] * res['trades'][0]['shares'], 10_000)
+                self.assertTrue(any(r['symbol'] == 'BBB' and r['reason'] == 'rejected_capacity_or_budget'
+                                    for r in res['rejected_orders']))
+
+        # Opening fills take priority over an alphabetically earlier intrabar fill.
+        aaa = _daily_bars('AAA', [99, (99, 104, 98, 103)])
+        bbb = _daily_bars('BBB', [99, (100, 104, 98, 103)])
+        bars = {'AAA': aaa, 'BBB': bbb}
+        events = {
+            sym: [{'id': sym, 'status': 'confirmed', 'direction': 'long',
+                   'observed_at': stream[0].time, 'trigger': 100, 'stop': 97, 'target': 120}]
+            for sym, stream in bars.items()
+        }
+        res = evaluate_portfolio(
+            bars, events_by_symbol=events, initial_capital=10_000, risk_budget_pct=0.5,
+            gap_buffer_atr=0, max_position_weight=1, max_gross_exposure=1, cost_bps=0,
+        )
+        self.assertEqual([t['symbol'] for t in res['trades']], ['BBB'])
+
+    def test_shared_clock_rejects_overlapping_unaligned_bars(self):
+        def intraday(symbol, timeframe, hour, minute):
+            stamp = datetime(2026, 1, 2, hour, minute, tzinfo=timezone.utc)
+            return Bar(symbol, timeframe, stamp.isoformat(), 100, 101, 99, 100)
+
+        daily = _daily_bars('AAA', [100])
+        for first, second in (
+            (daily[0], intraday('BBB', '1', 15, 30)),
+            (daily[0], intraday('BBB', '1', 21, 0)),
+            (intraday('AAA', '5', 15, 31), intraday('BBB', '5', 15, 32)),
+        ):
+            with self.subTest(first=first, second=second):
+                with self.assertRaisesRegex(ValueError, 'identical or non-overlapping'):
+                    evaluate_portfolio({'AAA': [first], 'BBB': [second]}, events_by_symbol={'AAA': [], 'BBB': []})
+
+        # Staggered starts and missing intervals on one grid stay valid.
+        aaa = [intraday('AAA', '5', 15, 30), intraday('AAA', '5', 15, 40)]
+        bbb = [intraday('BBB', '5', 15, 35), intraday('BBB', '5', 15, 40)]
+        res = evaluate_portfolio({'AAA': aaa, 'BBB': bbb}, events_by_symbol={'AAA': [], 'BBB': []})
+        self.assertEqual(len(res['equity_curve']), 3)
+        # Different resolutions can abut without overlapping.
+        after_close = intraday('BBB', '1', 21, 1)
+        res = evaluate_portfolio({'AAA': daily, 'BBB': [after_close]}, events_by_symbol={'AAA': [], 'BBB': []})
+        self.assertEqual(len(res['equity_curve']), 2)
+
+    def test_canonical_and_legacy_daily_bars_share_a_batch(self):
+        aaa = _daily_bars('AAA', [100, 101])
+        bbb = [
+            Bar('BBB', 'D', (datetime.fromisoformat(bar.time) + timedelta(days=1))
+                .replace(hour=0, minute=0).isoformat(), bar.open, bar.high, bar.low, bar.close)
+            for bar in aaa
+        ]
+        events = {
+            'AAA': [],
+            'BBB': [{'id': 'b', 'status': 'confirmed', 'direction': 'long',
+                     'observed_at': bbb[0].time, 'trigger': 101, 'stop': 95, 'target': 120}],
+        }
+        res = evaluate_portfolio({'AAA': aaa, 'BBB': bbb}, events_by_symbol=events)
+        self.assertEqual([point['time'] for point in res['equity_curve']], [bar.time for bar in aaa])
+        self.assertEqual(res['trades'][0]['signal_available_at'], bbb[0].time)
+        self.assertEqual(res['trades'][0]['entry_bar_close'], bbb[1].time)
+
+    def test_final_mark_includes_cost_in_drawdown_and_exposure_samples(self):
+        bars = _daily_bars('AAA', [100, (100, 101, 99, 100)])
+        events = {'AAA': [{'id': 'a', 'status': 'confirmed', 'direction': 'long',
+                           'observed_at': bars[0].time, 'trigger': 100, 'stop': 95, 'target': 120}]}
+        res = evaluate_portfolio(
+            {'AAA': bars}, events_by_symbol=events, initial_capital=10_000,
+            risk_budget_pct=0.5, gap_buffer_atr=0, max_position_weight=1, cost_bps=500,
+        )
+        trade = res['trades'][0]
+        summary = res['summary']
+        curve = res['equity_curve']
+        self.assertEqual(trade['exit_reason'], 'end_of_data_mark_not_fill')
+        self.assertAlmostEqual(summary['final_equity'], 10_000 + trade['net_pnl'])
+        self.assertAlmostEqual(curve[-1]['equity'], summary['final_equity'])
+        self.assertAlmostEqual(curve[-1]['drawdown'], 1 - curve[-1]['equity'] / 10_000)
+        self.assertEqual(summary['max_drawdown'], curve[-1]['drawdown'])
+        self.assertEqual(summary['peak_gross_exposure_pct'], max(p['gross_exposure_pct'] for p in curve))
+
+    def test_stop_on_opening_entry_is_ordered_when_target_is_untouched(self):
+        for opening, high, ambiguous in ((100, 105, False), (100, 120, True), (99, 105, True)):
+            with self.subTest(opening=opening, high=high):
+                bars = _daily_bars('AAA', [99, (opening, high, 96, 98)])
+                events = {'AAA': [{'id': 'a', 'status': 'confirmed', 'direction': 'long',
+                                   'observed_at': bars[0].time, 'trigger': 100, 'stop': 97, 'target': 120}]}
+                res = evaluate_portfolio({'AAA': bars}, events_by_symbol=events)
+                self.assertEqual(res['trades'][0]['exit_reason'], 'stop')
+                self.assertEqual(res['trades'][0]['ambiguous'], ambiguous)
+
+    def test_configured_leverage_and_short_sale_proceeds(self):
+        aaa = _daily_bars('AAA', [100, (100, 101, 99, 100), (100, 101, 99, 100), 100])
+        bbb = _daily_bars('BBB', [100, (100, 101, 99, 100), (100, 101, 99, 100), 100])
+        events = {
+            'AAA': [{'id': 'a', 'status': 'confirmed', 'direction': 'short',
+                     'observed_at': aaa[0].time, 'trigger': 100, 'stop': 102, 'target': 90}],
+            'BBB': [{'id': 'b', 'status': 'confirmed', 'direction': 'long',
+                     'observed_at': bbb[1].time, 'trigger': 100, 'stop': 98, 'target': 110}],
+        }
+        res = evaluate_portfolio(
+            {'AAA': aaa, 'BBB': bbb}, events_by_symbol=events, initial_capital=10_000,
+            risk_budget_pct=0.5, gap_buffer_atr=0, max_position_weight=1, max_gross_exposure=1.5,
+            cost_bps=500, allow_fractional_shares=True,
+        )
+        trades = {trade['symbol']: trade for trade in res['trades']}
+        self.assertEqual(set(trades), {'AAA', 'BBB'})
+        # Each share costs $5 at entry. Size the short against its own cap
+        # and the long against remaining gross capacity net of both fees.
+        short_shares = 10_000 / 105
+        equity_before_long = 10_000 - 5 * short_shares
+        long_shares = (1.5 * equity_before_long - 100 * short_shares) / 107.5
+        self.assertAlmostEqual(trades['AAA']['shares'], short_shares)
+        self.assertAlmostEqual(trades['BBB']['shares'], long_shares)
+        held = res['equity_curve'][2]
+        self.assertEqual(held['open_positions'], 2)
+        self.assertAlmostEqual(held['gross_exposure'], 100 * (short_shares + long_shares))
+        self.assertAlmostEqual(held['net_exposure'], 100 * (long_shares - short_shares))
+        self.assertAlmostEqual(held['gross_exposure_pct'], 1.5)
+        self.assertAlmostEqual(res['summary']['peak_gross_exposure_pct'], 1.5)
+        self.assertAlmostEqual(
+            res['summary']['final_equity'], 10_000 + sum(trade['net_pnl'] for trade in trades.values()),
+        )
+        unlevered = evaluate_portfolio(
+            {'AAA': aaa, 'BBB': bbb}, events_by_symbol=events, initial_capital=10_000,
+            risk_budget_pct=0.5, gap_buffer_atr=0, max_position_weight=1, max_gross_exposure=1,
+            cost_bps=500, allow_fractional_shares=True,
+        )
+        self.assertEqual([trade['symbol'] for trade in unlevered['trades']], ['AAA'])
+
     def test_theoretical_vertical_spread_without_chain_and_auto_replay_intraday(self):
         spot, t, r, iv = 140.0, 2.0, 0.04, 0.35
         c100 = bsm_price(spot, 100.0, t, r, iv, 'call')

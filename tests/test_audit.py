@@ -1,4 +1,7 @@
 import importlib.util
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -190,6 +193,67 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(p_short['first_hit_outcome'], 'hit_target_first')
         self.assertEqual(p_short['bars_to_resolution'], 2)
 
+    def test_trigger_path_order_for_long_and_short(self):
+        audit = self.api()
+        start = datetime.fromisoformat('2026-11-17T14:31:00+00:00')
+        activation = (100, 102, 98, 101)
+        quiet = (100, 100, 98, 99)
+        cases = [
+            ([(100, 100, 95, 97), activation], 2, 'invalidated_before_trigger', None, 1, 'hit_stop_first'),
+            ([(96, 106, 95, 105)], 1, 'invalidated_before_trigger', None, 1, 'hit_stop_first'),
+            ([(100, 102, 95, 97)], 1, 'ambiguous_trigger_stop_order', None, 1, 'hit_stop_first'),
+            ([(100, 106, 95, 102)], 1, 'ambiguous_trigger_stop_order', None, 1, 'ambiguous_same_bar'),
+            ([(101, 104, 95, 99)], 1, 'hit_stop_first', 1, 1, 'hit_stop_first'),
+            ([(101, 106, 95, 102)], 1, 'ambiguous_same_bar', 1, 1, 'ambiguous_same_bar'),
+            ([(100, 105, 98, 103)], 1, 'hit_target_first', 1, 1, 'hit_target_first'),
+            ([(105, 106, 95, 103)], 1, 'opened_beyond_target', 1, 1, 'hit_target_first'),
+            ([(106, 107, 95, 103)], 1, 'opened_beyond_target', 1, 1, 'hit_target_first'),
+            ([activation, (106, 107, 95, 103)], 2, 'hit_target_first', 1, 2, 'hit_target_first'),
+            ([activation, (95, 107, 94, 103)], 3, 'hit_stop_first', 1, 2, 'hit_stop_first'),
+            ([quiet], 1, 'untriggered', None, None, 'neither'),
+            ([], 1, 'censored_before_trigger', None, None, 'neither'),
+            ([quiet], 2, 'censored_before_trigger', None, None, 'neither'),
+            ([activation], 2, 'censored_after_trigger', 1, None, 'neither'),
+            ([activation], 1, 'triggered_unresolved', 1, None, 'neither'),
+        ]
+        for direction in ('long', 'short'):
+            for future, horizon, outcome, trigger_bar, resolution_bar, legacy in cases:
+                with self.subTest(direction=direction, future=future, horizon=horizon):
+                    prices = [(100, 101, 99, 100), *future]
+                    trigger, stop, target = 101, 96, 105
+                    if direction == 'short':
+                        prices = [(200 - op, 200 - lo, 200 - hi, 200 - cl) for op, hi, lo, cl in prices]
+                        trigger, stop, target = (200 - value for value in (trigger, stop, target))
+                    bars = [Bar('SOXL', '1', (start + timedelta(minutes=i)).isoformat(), *ohlc)
+                            for i, ohlc in enumerate(prices)]
+                    path = audit.future_path(bars, 0, horizon, direction=direction,
+                                             trigger=trigger, stop=stop, target=target)
+                    self.assertEqual(path['trigger_path_outcome'], outcome)
+                    self.assertEqual(path['bars_to_trigger'], trigger_bar)
+                    self.assertEqual(path['bars_to_trigger_path_resolution'], resolution_bar)
+                    self.assertEqual(path['first_hit_outcome'], legacy)
+
+    def test_trigger_path_reports_no_trigger_and_unreachable_geometry(self):
+        audit = self.api()
+        bars = self.bars(2)
+        no_trigger = audit.future_path(bars, 0, 1, direction='long', stop=99, target=101)
+        self.assertEqual(no_trigger['first_hit_outcome'], 'ambiguous_same_bar')
+        self.assertEqual(no_trigger['trigger_path_outcome'], 'no_trigger')
+        missing = audit.future_path(bars, 0, 1, trigger=100)
+        self.assertEqual(missing['trigger_path_outcome'], 'missing_barriers')
+        inferred = audit.future_path(bars, 0, 1, trigger=100, stop=99, target=101)
+        self.assertEqual(inferred['trigger_path_outcome'], 'ambiguous_same_bar')
+        for direction, trigger, stop, target in (
+            ('long', 99, 99, 101), ('long', 101, 99, 101), ('long', 102, 99, 101),
+            ('short', 100, 99, 101), ('short', 99, 101, 99),
+            (None, 100, 100, 100),
+        ):
+            with self.subTest(direction=direction, trigger=trigger, stop=stop, target=target):
+                path = audit.future_path(bars, 0, 1, direction=direction, trigger=trigger, stop=stop, target=target)
+                self.assertEqual(path['trigger_path_outcome'], 'unreachable_geometry')
+                self.assertIsNone(path['bars_to_trigger'])
+                self.assertIsNone(path['bars_to_trigger_path_resolution'])
+
     def test_summarize_conditional_edge_and_lookup_baseline(self):
         a = self.api()
         tape_from_audit = a.audit_bars(self.bars(), horizon=5)
@@ -239,7 +303,6 @@ class AuditTests(unittest.TestCase):
         self.assertIsNone(a.lookup_edge_baseline(edge, 'double_bottom', 'confirmed', 'long', 'trend_up', volatility_regime='COMPRESSED'))
 
         # Verify JSON round-trip and multi-regime aggregate lookup
-        import json
         multi = records + [{
             'event': {
                 'family': 'double_bottom',
@@ -265,6 +328,56 @@ class AuditTests(unittest.TestCase):
         hi_only = a.lookup_edge_baseline(edge_multi, 'double_bottom', 'confirmed', 'long', 'trend_up', volatility_regime='HIGH_VOLATILITY')
         self.assertEqual(hi_only['n'], 1)
         self.assertTrue(hi_only['low_sample_warning'])
+
+    def test_trigger_path_group_and_context_rates_exclude_non_resolutions_and_legacy(self):
+        outcomes = {
+            'hit_target_first': 2, 'hit_stop_first': 1, 'ambiguous_same_bar': 1,
+            'ambiguous_trigger_stop_order': 1, 'opened_beyond_target': 1,
+            'invalidated_before_trigger': 1, 'untriggered': 1, 'triggered_unresolved': 1,
+            'censored_after_trigger': 1, 'censored_before_trigger': 1,
+            'unreachable_geometry': 1, 'missing_barriers': 1, 'no_trigger': 1,
+        }
+        records = [
+            {'volatility_regime': 'NORMAL', 'trigger_path_outcome': outcome}
+            for outcome, count in outcomes.items() for _ in range(count)
+        ]
+        records.extend([
+            {'volatility_regime': 'NORMAL', 'first_hit_outcome': 'hit_target_first'},
+            {'volatility_regime': 'HIGH', 'first_hit_outcome': 'hit_stop_first'},
+        ])
+        result = self.api().summarize_conditional_edge(records)
+        legacy, current = result['groups']
+        self.assertEqual(legacy['trigger_path_counts'], {})
+        self.assertEqual(legacy['trigger_path_missing_n'], 1)
+        self.assertEqual(legacy['trigger_path_resolved_n'], 0)
+        self.assertTrue(legacy['trigger_path_low_sample_warning'])
+        self.assertIsNone(legacy['triggered_target_before_stop_rate'])
+        self.assertEqual(legacy['target_before_stop_rate'], 0)
+        for group, missing in ((current, 1), (result['context_aggregates'][0], 2)):
+            self.assertEqual(group['trigger_path_counts'], outcomes)
+            self.assertEqual(group['trigger_path_missing_n'], missing)
+            self.assertEqual(group['trigger_path_resolved_n'], 3)
+            self.assertEqual(group['triggered_target_before_stop_rate'], 2 / 3)
+            self.assertFalse(group['low_sample_warning'])
+            self.assertTrue(group['trigger_path_low_sample_warning'])
+        at_threshold = self.api().summarize_conditional_edge(records, min_samples=3)['context_aggregates'][0]
+        self.assertFalse(at_threshold['trigger_path_low_sample_warning'])
+
+    def test_audit_edge_cli_json_has_distinct_trigger_path_counts(self):
+        repo = Path(__file__).resolve().parents[1]
+        run = subprocess.run(
+            [sys.executable, '-m', 'pa_lens', 'audit-edge',
+             str(repo / 'examples/pa/synthetic_double_bottom.jsonl'), '--horizon', '5'],
+            cwd=repo, check=True, capture_output=True, text=True,
+        )
+        payload = json.loads(run.stdout)
+        confirmed = next(group for group in payload['conditional_edge']['groups']
+                         if group['family'] == 'double_bottom' and group['status'] == 'confirmed')
+        self.assertEqual(confirmed['trigger_path_counts'], {'censored_after_trigger': 1})
+        self.assertEqual(confirmed['trigger_path_missing_n'], 0)
+        self.assertEqual(confirmed['trigger_path_resolved_n'], 0)
+        self.assertTrue(confirmed['trigger_path_low_sample_warning'])
+        self.assertIsNone(confirmed['triggered_target_before_stop_rate'])
 
     def test_edge_buckets_use_engine_regime_at_observation(self):
         bars = self.bars()

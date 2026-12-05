@@ -89,6 +89,8 @@ class CLITests(unittest.TestCase):
             self.assertEqual(r_txt.returncode,0,r_txt.stderr)
             self.assertIn('in_sample_posthoc_baseline_not_live_probability',r_txt.stdout)
             self.assertIn('inside_bar:observed',r_txt.stdout)
+            self.assertIn('triggered_resolved_n=0 triggered_tgt_first=None',r_txt.stdout)
+            self.assertIn('[LOW_TRIGGER_SAMPLE]',r_txt.stdout)
             self.assertTrue(out_file.exists())
             saved=json.loads(out_file.read_text(encoding='utf-8'))
             self.assertEqual(saved['bars'],2)

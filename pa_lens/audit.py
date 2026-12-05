@@ -75,7 +75,7 @@ def _causal_atr_at(bars, index):
 
 
 def _resolve_first_hit(future, eff_dir, trigger, stop, target):
-    """Conservative stop-first barrier resolution across post-observation OHLC bars."""
+    """Legacy barrier metric, which counts pre-trigger invalidation as a stop."""
     if eff_dir not in ('long', 'short'):
         return None, None
     sign = 1.0 if eff_dir == 'long' else -1.0
@@ -108,6 +108,59 @@ def _resolve_first_hit(future, eff_dir, trigger, stop, target):
         if fav >= tgt:
             return 'hit_target_first', step
     return 'neither', None
+
+
+def _resolve_trigger_path(future, eff_dir, trigger, stop, target, censored):
+    """Classify a directional trigger and barriers from contiguous closed bars.
+
+    The open precedes the extrema. Before activation, an opening at or beyond
+    target has no observable distance to target and is classified separately.
+    An intrabar trigger and stop on the same bar leave their order unknown.
+    Returned bar offsets are relative to the observation and start at one.
+    """
+    if trigger is None:
+        return 'no_trigger', None, None
+    if stop is None or target is None:
+        return 'missing_barriers', None, None
+    sign = 1 if eff_dir == 'long' else -1
+    stp, trig, tgt = sign * stop, sign * trigger, sign * target
+    if eff_dir is None or not stp < trig < tgt:
+        return 'unreachable_geometry', None, None
+
+    trigger_bar = None
+    for step, bar in enumerate(future, 1):
+        op = sign * bar.open
+        favorable = bar.high if eff_dir == 'long' else -bar.low
+        adverse = bar.low if eff_dir == 'long' else -bar.high
+
+        if trigger_bar is None:
+            if op <= stp:
+                return 'invalidated_before_trigger', None, step
+            if op >= tgt:
+                return 'opened_beyond_target', step, step
+            if op < trig:
+                if favorable < trig:
+                    if adverse <= stp:
+                        return 'invalidated_before_trigger', None, step
+                    continue
+                if adverse <= stp:
+                    return 'ambiguous_trigger_stop_order', None, step
+            trigger_bar = step
+
+        if op <= stp:
+            return 'hit_stop_first', trigger_bar, step
+        if op >= tgt:
+            return 'hit_target_first', trigger_bar, step
+        if adverse <= stp and favorable >= tgt:
+            return 'ambiguous_same_bar', trigger_bar, step
+        if adverse <= stp:
+            return 'hit_stop_first', trigger_bar, step
+        if favorable >= tgt:
+            return 'hit_target_first', trigger_bar, step
+
+    if trigger_bar is None:
+        return ('censored_before_trigger' if censored else 'untriggered'), None, None
+    return ('censored_after_trigger' if censored else 'triggered_unresolved'), trigger_bar, None
 
 
 def future_path(bars, index, horizon, *, direction=None, trigger=None, stop=None, target=None):
@@ -170,12 +223,22 @@ def future_path(bars, index, horizon, *, direction=None, trigger=None, stop=None
         else:
             out['mfe_atr'] = None
             out['mae_atr'] = None
+    eff_dir = direction if direction in ('long', 'short') else None
     if stop is not None and target is not None:
-        eff_dir = direction if direction in ('long', 'short') else ('long' if target > stop else 'short' if target < stop else None)
+        if eff_dir is None:
+            eff_dir = 'long' if target > stop else 'short' if target < stop else None
         outcome, resolution_bars = _resolve_first_hit(future, eff_dir, trigger, stop, target)
         if outcome is not None:
             out['first_hit_outcome'] = outcome
             out['bars_to_resolution'] = resolution_bars
+    trigger_outcome, trigger_bar, trigger_resolution_bar = _resolve_trigger_path(
+        future, eff_dir, trigger, stop, target, out['censored'],
+    )
+    out.update({
+        'trigger_path_outcome': trigger_outcome,
+        'bars_to_trigger': trigger_bar,
+        'bars_to_trigger_path_resolution': trigger_resolution_bar,
+    })
     return out
 
 
@@ -214,6 +277,12 @@ def _compute_group_stats(key_fields, records, min_samples):
     unresolved = sum(1 for o in outcomes if o == 'neither')
     resolved = target_hits + stop_hits + ambiguous_hits
     n = len(records)
+    trigger_path_counts = Counter(
+        p['trigger_path_outcome'] for _, p in records
+        if isinstance(p.get('trigger_path_outcome'), str) and p['trigger_path_outcome']
+    )
+    triggered_target_hits = trigger_path_counts['hit_target_first']
+    trigger_path_resolved_n = triggered_target_hits + trigger_path_counts['hit_stop_first']
     return {
         **key_fields,
         'n': n,
@@ -231,13 +300,25 @@ def _compute_group_stats(key_fields, records, min_samples):
         'mae_atr_p75': _percentile(maes, 0.75),
         'end_return_atr_p50': _percentile(ends, 0.50),
         'target_before_stop_rate': (target_hits / resolved) if resolved > 0 else None,
+        'trigger_path_counts': dict(sorted(trigger_path_counts.items())),
+        'trigger_path_missing_n': n - sum(trigger_path_counts.values()),
+        'trigger_path_resolved_n': trigger_path_resolved_n,
+        'trigger_path_low_sample_warning': trigger_path_resolved_n < min_samples,
+        'triggered_target_before_stop_rate': (
+            triggered_target_hits / trigger_path_resolved_n if trigger_path_resolved_n else None
+        ),
         'low_sample_warning': n < min_samples,
         'evidence_role': 'in_sample_posthoc_baseline_not_live_probability',
     }
 
 
 def summarize_conditional_edge(tape, min_samples=10):
-    """Aggregate empirical post-hoc ATR excursion stats by structural condition."""
+    """Aggregate empirical post-hoc ATR excursion and barrier stats by condition.
+
+    The trigger-aware rate uses only unambiguous target and stop observations
+    following activation. Rows without a trigger path outcome are counted as
+    missing and contribute only to the legacy metrics.
+    """
     if isinstance(min_samples, bool) or not isinstance(min_samples, int) or min_samples < 1:
         raise ValueError('min_samples must be a positive integer')
     rows = tape.get('events', []) if isinstance(tape, Mapping) else list(tape)
