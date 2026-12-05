@@ -34,6 +34,8 @@ import hashlib
 import json
 import math
 
+from .explanations import resolve_cards
+
 
 class AdvancedDetector:
     def __init__(self, config=None):
@@ -49,13 +51,21 @@ class AdvancedDetector:
 
     def _event(self,family,direction,bar,anchors,evidence,context,**extra):
         status=extra.pop('status','candidate' if family=='three_push_wedge' else 'observed')
+        pro_evidence=extra.pop('pro_evidence',None)
+        con_evidence=extra.pop('con_evidence',None)
+        if pro_evidence is None:
+            pro_evidence=list(evidence)
+        if con_evidence is None:
+            con_evidence=['工程阈值近似；未验证预测有效性；不等于完整Brooks定义']
+        knowledge_ids=resolve_cards('wedge','swing-structure',fallback=('swing-structure',)) if family=='three_push_wedge' else ['second-entry','pullback-flag']
         raw=[self.stream,family,status,direction,bar.time,anchors]
         return {'id':hashlib.sha256(json.dumps(raw,sort_keys=True).encode()).hexdigest()[:20],
                 'family':family,'status':status,
                 'direction':direction,'observed_at':bar.time,'confirmed_at':bar.time if status in ('confirmed','invalidated') else None,
-                'anchors':anchors,'evidence':evidence,'context':context,'probability':None,
+                'anchors':anchors,'evidence':evidence,'pro_evidence':pro_evidence,'con_evidence':con_evidence,
+                'context':context,'probability':None,
                 'rule_version':'advanced-heuristic/0.2',
-                'knowledge_ids':['swing-structure'] if family=='three_push_wedge' else ['second-entry','pullback-flag'],
+                'knowledge_ids':knowledge_ids,
                 'uncertainty':'工程阈值近似；未验证预测有效性；三推不等于抛物线加速或完整MTR；不等于完整Brooks定义',
                 'explanation':(('三推楔形：'+status) if family=='three_push_wedge' else '回调尝试计数')+'：'+'；'.join(evidence)+'。不是已确认交易或实际成交。',**extra}
 

@@ -9,6 +9,14 @@ KNOWLEDGE_VERSION=hashlib.sha256(_RAW).hexdigest()
 _DATA=json.loads(_RAW)
 _CARDS={x['id']:x for x in _DATA['concepts']}
 _SOURCES={x['id']:x for x in _DATA['sources']}
+
+
+def resolve_cards(*preferred,fallback=('evidence-boundary',)):
+    """Return available concept IDs from preferred order without failing on absent cards."""
+    cards=[cid for cid in preferred if cid in _CARDS]
+    return cards or [cid for cid in fallback if cid in _CARDS] or ['evidence-boundary']
+
+
 FAMILY_CARDS={
     'double_bottom':['double-bottom','swing-structure'],
     'double_top':['double-top','swing-structure'],
@@ -16,7 +24,9 @@ FAMILY_CARDS={
     'measured_move':['measured-move'],
     'inside_bar':['inside-sequences'], 'outside_bar':['inside-sequences'],
     'high_attempt':['second-entry'], 'low_attempt':['second-entry'],
-    'three_push_wedge':['swing-structure'],
+    'three_push_wedge':['wedge','swing-structure'] if 'wedge' in _CARDS else ['swing-structure'],
+    'spike_and_channel':resolve_cards('spike-and-channel','tight-channel',fallback=('tight-channel',)),
+    'disappointment_follow_through':resolve_cards('disappointment-and-management','breakout-follow-through','premise-failure-management',fallback=('breakout-follow-through',)),
     'data_gap':['evidence-boundary'], 'session_reset':['session-and-liquidity-context'],
 }
 
