@@ -467,3 +467,51 @@ class StreamSummaryTests(unittest.TestCase):
         # Warmup -> OBSERVATION_ONLY
         warmup = summarize_stream(tape[:2], [], {'context': 'warmup', 'bars_in_segment': 2})
         self.assertEqual(warmup['decision_brief']['stance'], 'OBSERVATION_ONLY')
+
+    def test_copilot_engine_extensions_context_aggregates_and_causal_htf(self):
+        tape = bars(22)
+        spike = event(
+            'sc', tape[-1], 'spike_and_channel', 'candidate',
+            pro_evidence=['Spike advanced > 2.5 ATR'],
+            con_evidence=['Channel slope slowed with overlapping pullbacks'],
+            order_environment='LIMIT_BLSH_FAVORED',
+        )
+        disappoint = event('dis', tape[-1], 'disappointment_follow_through', 'observed')
+        future_htf = {
+            'timeframe': 'D',
+            'source': 'robinhood:day:regular:split',
+            'freshness': 'RECENT',
+            'readiness': 'READY_FOR_RESEARCH',
+            'bars': [dict(tape[-1], time='2026-12-30T21:00:00Z')],
+            'state': {'context': 'trend_up', 'market_cycle': {'phase': 'strong_trend_up', 'always_in_lean': 'bull'}},
+        }
+        edge_summary = {
+            'schema': 'pa-lens/conditional-edge-v1',
+            'groups': [{
+                'family': 'spike_and_channel', 'status': 'candidate', 'direction': 'long',
+                'context': 'trend_up', 'volatility_regime': 'COMPRESSED', 'n': 3,
+                'mfe_atr_p50': 1.1, 'mae_atr_p50': 0.5, 'target_before_stop_rate': 0.5,
+                'low_sample_warning': True,
+            }],
+            'context_aggregates': [{
+                'family': 'spike_and_channel', 'status': 'candidate', 'direction': 'long',
+                'context': 'trend_up', 'volatility_regime': 'ALL', 'n': 15,
+                'mfe_atr_p50': 1.5, 'mae_atr_p50': 0.6, 'target_before_stop_rate': 0.6,
+                'low_sample_warning': False,
+            }],
+        }
+        state = {
+            'context': 'trend_up',
+            'total_bars': 22,
+            'market_cycle': {'phase': 'broad_channel_up', 'volatility_regime': 'NORMAL', 'order_environment': 'LIMIT_BLSH_FAVORED'},
+        }
+        summary = summarize_stream(tape, [spike, disappoint], state, htf_stream=future_htf, edge_baseline=edge_summary)
+        self.assertEqual(summary['htf_alignment']['alignment'], 'UNAVAILABLE')
+        self.assertEqual(summary['htf_alignment']['htf_context'], 'warmup')
+        live, = summary['active_structures']['live_setups']
+        self.assertEqual(live['family'], 'spike_and_channel')
+        self.assertEqual(live['empirical_baseline']['n'], 15)
+        self.assertIsNone(live['empirical_baseline']['probability'])
+        brief = summary['decision_brief']
+        self.assertEqual(brief['order_environment'], 'LIMIT_BLSH_FAVORED')
+        self.assertTrue(any('disappointment' in item.lower() for item in brief['con_reasons']))
