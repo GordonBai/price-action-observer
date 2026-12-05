@@ -164,12 +164,19 @@ def evaluate(bars, events, cost_bps=3.0, expiry_bars=20):
         net=adjusted_exit/adjusted_entry-1
         gross=raw_price/p['entry_price']-1
         equity=p['equity_before']*(1+net)
+        exit_gap_slippage = max(0.0, p['stop'] - raw_price) if reason == 'stop' else 0.0
         trades.append({
             'event_id':p['event_id'],'family':p['family'],'direction':'long',
             'signal_available_at':p['signal_available_at'],'entry_bar_close':p['entry_bar_close'],
-            'exit_bar_close':b.time,'entry_price':p['entry_price'],'exit_price':raw_price,
+            'exit_bar_close':b.time,'trigger':p['trigger'],
+            'entry_price':p['entry_price'],'exit_price':raw_price,
             'cost_adjusted_entry':adjusted_entry,'cost_adjusted_exit':adjusted_exit,
-            'stop':p['stop'],'target':p['target'],'exit_reason':reason,
+            'stop':p['stop'],'target':p['target'],
+            'planned_rr':p['planned_rr'],'fill_rr':p['fill_rr'],
+            'entry_gap_slippage_dollars':p['entry_gap_slippage_dollars'],
+            'exit_gap_slippage_dollars':exit_gap_slippage,
+            'gap_slippage_dollars':p['entry_gap_slippage_dollars']+exit_gap_slippage,
+            'exit_reason':reason,
             'ambiguous':ambiguous,'gross_return':gross,'net_return':net,
             'equity_after':equity,'cost_bps_per_side':cost_bps,
             'execution':'hypothetical_OHLC_proxy_not_actual_fill'})
@@ -208,7 +215,11 @@ def evaluate(bars, events, cost_bps=3.0, expiry_bars=20):
                 if raw_entry>=pending['target'] or raw_entry<=pending['stop']:
                     skipped_reward+=1;pending=None
                 else:
-                    position={**pending,'entry_price':raw_entry,'entry_bar_close':b.time,'equity_before':equity}
+                    planned_rr = (pending['target'] - pending['trigger']) / (pending['trigger'] - pending['stop'])
+                    fill_rr = (pending['target'] - raw_entry) / (raw_entry - pending['stop'])
+                    position={**pending,'entry_price':raw_entry,'entry_bar_close':b.time,'equity_before':equity,
+                              'planned_rr':planned_rr,'fill_rr':fill_rr,
+                              'entry_gap_slippage_dollars':raw_entry-pending['trigger']}
                     pending=None;exposed+=1
                     stop_hit=b.low<=position['stop'];target_hit=b.high>=position['target']
                     # Stop may precede trigger within OHLC; stop-first is pessimistic.
@@ -253,6 +264,9 @@ def evaluate(bars, events, cost_bps=3.0, expiry_bars=20):
         'win_rate':sum(r>0 for r in returns)/n if n else None,
         'max_close_marked_drawdown':max_dd,'exposure_bar_fraction':exposed/len(bars) if bars else 0,
         'turnover_sides':2*n,'ambiguous_bars':ambiguity_count,'gap_exits':gap_exits,
+        'mean_planned_rr':sum(t['planned_rr'] for t in trades)/n if n else None,
+        'mean_fill_rr':sum(t['fill_rr'] for t in trades)/n if n else None,
+        'total_gap_slippage_dollars':sum(t['gap_slippage_dollars'] for t in trades),
         'skipped_no_reward':skipped_reward,'cancelled_before_trigger':cancelled,'expired':expired,
         'ignored_while_busy':ignored_busy,'ignored_short_setups':ignored_short,
         'end_of_data_mark_not_fill':incomplete_mark,'cost_bps_per_side':cost_bps,
