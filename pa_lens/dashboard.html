@@ -1,0 +1,2329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Price Action Lens · 价格行为观察台</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #101419;
+  --panel: #161c23;
+  --plot: #13191f;
+  --border: #2a3540;
+  --grid: #222c36;
+  --text: #ebeff2;
+  --muted: #a1adba;
+  --teal: #72dac6;
+  --up: #52c6b0;
+  --down: #ef8e87;
+  --warning: #f1c077;
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-family: Inter, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+*, *::before, *::after { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; font-size: 14px; line-height: 1.55 }
+button, input, select { font: inherit }
+button, select, input { accent-color: var(--teal) }
+button, a, summary, select { cursor: pointer }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px }
+a { color: var(--teal) }
+h1, h2, h3, p, figure, dl, dd { margin: 0 }
+p { overflow-wrap: anywhere }
+h2 { font-size: 16px; font-weight: 650 }
+h3 { font-size: 14px }
+small, .small { color: var(--muted); font-size: 12px }
+.numbers, time { font-variant-numeric: tabular-nums }
+.masthead { border-bottom: 1px solid var(--border); background: var(--plot) }
+.mast-inner, main { max-width: 1376px; margin-inline: auto; padding-inline: 32px }
+.mast-inner, .connection, .control, .section-head, .legend, .chart-footer,
+.filters, .instrument, .quote, .meta-line, .brand { display: flex; align-items: center; gap: 12px }
+.mast-inner { min-height: 62px; justify-content: space-between; gap: 20px }
+.brand { gap: 10px; font-weight: 650; white-space: nowrap }
+.brand-mark {
+  width: 30px; height: 30px; border: 1px solid #32554f; border-radius: 7px;
+  background: #172e2c; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+}
+.brand-mark i { width: 3px; background: var(--teal); border-radius: 1px }
+.brand-mark i:nth-child(1) { height: 8px }
+.brand-mark i:nth-child(2) { height: 16px }
+.brand-mark i:nth-child(3) { height: 11px }
+.connection { flex-wrap: wrap; gap: 8px }
+.control { gap: 7px; color: var(--muted); font-size: 12px }
+input[type=password], select, button {
+  max-width: 100%; min-height: 34px; border: 1px solid var(--border); border-radius: 5px;
+  background: var(--panel); color: var(--text); padding: 5px 10px;
+}
+input[type=password] { width: 132px; min-width: 0; font: 12px var(--mono) }
+input[type=password]::placeholder { color: var(--muted) }
+#streams { max-width: min(240px, 100%) }
+button:hover:not(:disabled), select:hover:not(:disabled) { border-color: var(--teal) }
+button:disabled, select:disabled { opacity: .55; cursor: default }
+#connect { background: #24413d; border-color: #365951; color: #dcfff5; font-weight: 640 }
+main { display: grid; gap: 18px; padding-block: 20px 40px }
+.hero { border-bottom: 1px solid var(--border); padding-bottom: 14px; min-width: 0 }
+.instrument { min-height: 56px; align-items: center; justify-content: space-between; gap: 18px }
+.symbol-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+.symbol-line, .quote { min-width: 0 }
+h1 { font-size: clamp(27px, 4vw, 41px); line-height: 1.08; letter-spacing: -.045em; overflow-wrap: anywhere }
+#hero-context { color: var(--muted); white-space: nowrap }
+.quote { align-items: baseline; justify-content: end; flex-wrap: wrap; column-gap: 12px; row-gap: 0; text-align: right }
+#hero-close { font: 600 clamp(26px, 3.9vw, 38px)/1.15 var(--mono); letter-spacing: -.05em }
+.meta-line { justify-content: space-between; flex-wrap: wrap; align-items: baseline; margin-top: 5px; gap: 4px 16px }
+#status { color: var(--teal) }
+.warning, #quality-warning, #error, #status[data-tone="warning"], .native-panel .warning { color: var(--warning) }
+#quality-warning, #error { margin-top: 5px; font-size: 13px }
+#error:empty { display: none }
+.feed-details { margin-top: 5px }
+.feed-details summary { font-size: 12px }
+#meta { overflow-wrap: anywhere }
+.section-head { flex-wrap: wrap; justify-content: space-between; gap: 5px 12px }
+.native-panel { display: grid; gap: 8px }
+.native-heading { display: flex; gap: 4px 12px; align-items: baseline; flex-wrap: wrap }
+.metric-grid {
+  display: grid; gap: 1px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  background: var(--border); border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
+}
+.metric { min-width: 0; padding: 8px 12px 9px; background: var(--panel) }
+.metric dt { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 12px }
+.metric-value {
+  margin-block: 2px; font: 540 23px/1.3 var(--mono); letter-spacing: -.045em; overflow-wrap: anywhere;
+}
+.metric-note { color: var(--muted); font-size: 12px; overflow-wrap: anywhere }
+.metric-note b { color: var(--text); font-weight: 500 }
+.empty-note { color: var(--muted) }
+.native-panel .empty-note { padding: 10px 13px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel) }
+.surface { background: var(--panel); border: 1px solid var(--border); border-radius: 9px; min-width: 0 }
+.chart-head, .chart-footer, .chart-inspection, .event-head, .diagnostics { padding: 13px 16px }
+.chart-head { padding-block: 10px }
+.chart-caption { display: flex; gap: 4px 10px; flex-wrap: wrap; align-items: baseline }
+.legend { font-size: 11px; color: var(--muted); gap: 13px; flex-wrap: wrap }
+.legend span::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 5px;
+}
+.legend .up::before { background: var(--up) }
+.legend .down::before { background: var(--down) }
+.legend .observed::before { background: var(--teal); border-radius: 50% }
+.chart-frame { position: relative; height: clamp(320px, 40vh, 440px); background: var(--plot) }
+#chart { display: block; width: 100%; height: 100%; touch-action: pan-y }
+#chart-empty {
+  display: grid; place-content: center; position: absolute; inset: 0; padding: 16px;
+  color: var(--muted); text-align: center;
+  background-image: linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 100% 25%; background-position: center;
+}
+.chart-grid { stroke: var(--grid) }
+.chart-axis { stroke: var(--border) }
+.price-tick, .time-tick { fill: var(--muted); font: 11px var(--mono) }
+.candle-wick { stroke-width: 1 }
+.candle-up { fill: var(--up); stroke: var(--up) }
+.candle-down { fill: var(--down); stroke: var(--down) }
+.candle-body { stroke: none }
+.bar-hit-target:focus, .pa-event-marker:focus { outline: 1px solid var(--teal); outline-offset: 1px }
+.pa-event-marker { cursor: help; fill: var(--teal); stroke: var(--plot) }
+.focus-line { stroke: var(--teal); stroke-dasharray: 3 4; pointer-events: none }
+.chart-footer { justify-content: space-between; flex-wrap: wrap; padding-block: 9px; gap: 6px 10px }
+#range { overflow-wrap: anywhere }
+.chart-inspection { border-top: 1px solid var(--border); padding-block: 9px }
+#chart-tooltip { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: var(--muted) }
+#focus-info { color: var(--muted); font-size: 12px }
+#focus-info[data-focused] { color: var(--teal) }
+#clear-focus { min-height: 29px; padding: 3px 8px; font-size: 12px }
+.event-head { display: grid; gap: 10px }
+.event-head .section-head { align-items: baseline }
+.filters { flex-wrap: wrap; gap: 8px 14px }
+.filters select { max-width: 180px }
+#event-count { margin-left: auto }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left }
+th, td { padding: 10px 16px; border-top: 1px solid var(--border); overflow-wrap: anywhere; vertical-align: top }
+th { font-size: 12px; font-weight: 500; color: var(--muted); background: var(--plot) }
+th[scope=col]:first-child { width: 158px }
+th[scope=col]:nth-child(2) { width: 190px }
+.event-time { display: grid; gap: 0; min-height: 38px; font: 12px/1.4 var(--mono); text-align: left }
+.event-time small { font-size: 10px }
+.event-entry + .event-entry { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--border) }
+.event-entry div { white-space: pre-wrap; overflow-wrap: anywhere }
+.event-title { display: flex; align-items: baseline; gap: 3px 9px; flex-wrap: wrap }
+.event-title small { white-space: nowrap }
+.event-entry p { color: var(--muted); font-size: 12px }
+.focus-row { background: #20322f }
+#events-empty { padding: 16px; border-top: 1px solid var(--border) }
+details { color: var(--muted) }
+summary { font-size: 12px }
+summary:hover { color: var(--teal) }
+details > details, .event-entry details { margin-top: 5px }
+details p { margin-block: 6px }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 var(--mono); color: var(--muted); margin: 8px 0 0 }
+.diagnostics > summary { color: var(--text); font-size: 14px; font-weight: 600 }
+.diagnostics[open] > summary { margin-bottom: 8px }
+.diagnostics table { margin-top: 10px; font-size: 12px }
+.diagnostics td, .diagnostics th { width: auto !important; padding: 8px }
+.copilot-panel { padding: 13px 16px; display: grid; gap: 12px }
+.copilot-head { align-items: baseline }
+.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--plot); color: var(--muted); font: 600 11px/1.3 var(--mono) }
+.badge[data-tone="ok"] { border-color: #365951; background: #172e2c; color: var(--teal) }
+.badge[data-tone="warning"] { border-color: #6b532e; background: #2c2316; color: var(--warning) }
+.badge:empty { display: none }
+.copilot-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) }
+.copilot-card { padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--plot); min-width: 0 }
+.copilot-card h3 { margin-bottom: 6px; font-size: 13px }
+.copilot-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; color: var(--muted) }
+.copilot-list li { overflow-wrap: anywhere }
+.setup-list { display: grid; gap: 8px }
+.setup-card { padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--plot); display: grid; gap: 4px; min-width: 0 }
+.setup-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center }
+.setup-meta { font: 12px/1.5 var(--mono); color: var(--muted); overflow-wrap: anywhere }
+@media (max-width: 840px) {
+  .mast-inner, main { padding-inline: 20px }
+  .mast-inner { align-items: flex-start; flex-direction: column; gap: 8px; padding-block: 12px }
+  .connection { width: 100% }
+}
+@media (max-width: 580px) {
+  body { font-size: 13px }
+  .mast-inner, main { padding-inline: 14px }
+  main { padding-block: 12px 26px; gap: 14px }
+  .connection { display: grid; grid-template-columns: minmax(0, 1fr) auto }
+  .connection .control:first-child input { flex: 1; width: auto }
+  .connection .control:nth-of-type(2) { grid-column: 2; grid-row: 2; justify-content: end }
+  #streams { grid-column: 1; grid-row: 2; width: 100%; min-width: 0 }
+  .instrument { align-items: center; gap: 8px }
+  .symbol-line { gap: 4px 8px }
+  .quote { column-gap: 8px }
+  #hero-time { display: block; flex-basis: 100% }
+  .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .metric { padding: 7px 9px }
+  .metric-value { font-size: 20px }
+  .chart-frame { height: 262px }
+  .hero { padding-bottom: 8px }
+  .legend { gap: 9px }
+  .chart-head, .chart-footer, .chart-inspection, .event-head, .diagnostics, .copilot-panel { padding-inline: 10px }
+  .copilot-grid { grid-template-columns: minmax(0, 1fr) }
+  .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+  .filters .control:not(#basic-control) { display: grid; gap: 3px; min-width: 0 }
+  .filters select { width: 100%; min-width: 0; padding-inline: 6px; text-overflow: ellipsis }
+  #basic-control, #event-count { grid-column: 1 / -1; margin-left: 0 }
+  #events-table thead { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden }
+  #events tr { display: flex; flex-wrap: wrap; align-items: center; padding: 8px 10px; gap: 4px 9px; border-top: 1px solid var(--border) }
+  #events td { border: 0; padding: 0 }
+  #events td:last-child { flex-basis: 100% }
+  #events .event-time { display: flex; gap: 6px; align-items: center; min-height: 30px }
+  #events td:nth-child(2) { flex: 1; min-width: 0 }
+}
+#replay-controls, #decision-controls { flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px }
+#replay-controls:not([hidden]), #decision-controls:not([hidden]), #replay-anchors { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+#replay-anchors button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px }
+#decision-state, #decision-reason, #decision-change, #decision-news { margin: 0 }
+#decision-news { overflow-wrap: anywhere }
+#decision-evidence pre { white-space: pre-wrap; overflow-wrap: anywhere }
+</style>
+<link rel="stylesheet" href="/thread-dashboard.css">
+<script id="dashboard-language">
+'use strict';
+
+globalThis.dashboardLanguage = (() => {
+ const english = {
+  "公司领导层事件触发计划复核。": "A leadership event triggered a plan review.",
+  "公司领导层事件": "Issuer leadership event", "确认依据": "Attribution",
+  "限制新增敞口": "New exposure restricted", "传闻待核实": "Unconfirmed report",
+  "已复职": "Reinstated", "已到期": "Expired",
+  "重大人事事件：暂缓入场": "Defer entry during leadership risk",
+  "重大人事事件：复核离场": "Review exit during leadership risk",
+  "保持仓位并复核人事风险": "Hold under leadership review",
+  "Price Action Lens · 价格行为观察台": "Price Action Lens · Market Monitor",
+  "访问令牌": "Access token",
+  "读取 / 刷新": "Load / refresh",
+  "每 5 秒刷新": "Refresh every 5 seconds",
+  "选择行情流": "Choose a market stream",
+  "行情流": "Market stream",
+  "原始观察": "Raw observations",
+  "价格行为观察台": "Market Monitor",
+  "最近收盘": "Latest close",
+  "尚未读取数据": "No data loaded",
+  "研究观察 · 未验证实时报价": "Research only · Live quotes unverified",
+  "行情来源与数据口径": "Market source and data conventions",
+  "使用访问令牌读取已接纳的收盘 K 线。接收器不是行情供应商。": "Use an access token to load accepted closed bars. The receiver does not supply market data.",
+  "交易计划": "Trade Threads",
+  "选择交易计划": "Choose a Trade Thread",
+  "决策时间线": "Decision timeline",
+  "原生优先 PA 指标": "Native PA indicators",
+  "Robinhood · 来源质量 / 暖机未知": "Robinhood · Source quality and warm-up unknown",
+  "完整证据与参数": "Full evidence and parameters",
+  "尚无证据": "No evidence yet",
+  "等待当前周期的原生指标。": "Waiting for native indicators at this interval.",
+  "收盘 K 线": "Closed bars",
+  "纽约时间": "New York time",
+  "收涨": "Up close",
+  "收跌": "Down close",
+  "PA 可知时刻": "PA evidence available",
+  "图例": "Legend",
+  "图表周期": "Chart interval",
+  "已收盘 OHLC 蜡烛图": "Closed OHLC candlestick chart",
+  "读取快照后显示已收盘 K 线": "Load a snapshot to see closed bars",
+  "点击事件时刻可定位历史。": "Select an event time to inspect history.",
+  "返回最新快照": "Return to latest snapshot",
+  "悬停、点按或用 Tab 聚焦 K 线 / PA 标记，读取对应数据。": "Hover, tap or focus a bar or PA marker with Tab to inspect its data.",
+  "决策副驾简报 · Decision Brief": "Decision Brief",
+  "观察模式": "Observation mode",
+  "仅辅助研判 · 无自动下单 · probability=None": "Research support only · No automated orders · probability=None",
+  "空仓": "Flat",
+  "示例多仓": "Sample long",
+  "读取快照后显示市场周期、高周期一致性、R:R 与正反证据。": "Load a snapshot to see the market cycle, higher-timeframe alignment, R:R and evidence for and against.",
+  "事件与解读": "Events and interpretation",
+  "快照有限窗口 · 研究观察": "Limited snapshot window · Research only",
+  "视图": "View",
+  "重点分组": "Grouped highlights",
+  "原始事件": "Raw events",
+  "形态": "Pattern",
+  "全部": "All",
+  "状态": "Status",
+  "显示基础 K 线 / 缺口": "Show basic bars and gaps",
+  "展示层过滤 / 冷却统计与配置": "Display filtering, cooldown statistics and configuration",
+  "尚未读取": "Not loaded",
+  "可知时刻 · 纽约": "Available at · New York",
+  "形态 / 状态": "Pattern / status",
+  "证据解读": "Evidence and interpretation",
+  "尚未读取事件": "No events loaded",
+  "Robinhood 原生查询明细": "Robinhood native query details",
+  "等待原生指标快照。": "Waiting for a native indicator snapshot.",
+  "纯价格结构语境与数据质量": "Price structure and data quality",
+  "等待数据": "Waiting for data",
+  "本地诊断指标": "Local diagnostic indicators",
+  "本地 EMA、RSI 和 ATR 根据已接纳的 K 线独立计算。供应商数值另列，数据质量仍以原始记录为准。": "Local EMA, RSI and ATR are calculated independently from accepted bars. Provider values are shown separately. Consult original records for data quality.",
+  "时段内收盘": "Recent close",
+  "行情已过期": "Stale market data",
+  "时间异常": "Timestamp anomaly",
+  "历史数据": "Historical data",
+  "可供研究": "Ready for research",
+  "暖机中": "Warming up",
+  "等待行情": "Waiting for market data",
+  "状态未知": "Unknown status",
+  "行情待就绪": "Market data not ready",
+  "行情获取失败": "Market data fetch failed",
+  "存在隔离记录": "Quarantined records present",
+  "数据质量未知": "Unknown data quality",
+  "行情缺失": "Incomplete market data",
+  "无可用行情": "No usable market data",
+  "已观察": "Observed",
+  "候选": "Candidate",
+  "已确认": "Confirmed",
+  "已失效": "Invalidated",
+  "已触发": "Triggered",
+  "已结案": "Resolved",
+  "已到期": "Expired",
+  "已完成": "Completed",
+  "目标触及": "Target reached",
+  "失败": "Failed",
+  "多头": "Long",
+  "空头": "Short",
+  "中性": "Neutral",
+  "重叠震荡": "Barbwire",
+  "实体缺口": "Body gap",
+  "突破跟随": "Breakout follow-through",
+  "突破观察": "Breakout observation",
+  "突破回测": "Breakout test",
+  "高潮脉冲": "Climactic spike",
+  "数据缺口": "Data gap",
+  "突破预期落空": "Disappointing follow-through",
+  "十字线": "Doji",
+  "双底": "Double bottom",
+  "双顶": "Double top",
+  "首次回测 EMA": "First return to EMA",
+  "EMA 缺口": "EMA gap",
+  "突破失败": "Failed breakout",
+  "失败后的恢复": "Failed failure",
+  "末旗发展": "Final flag development",
+  "缺口发展": "Gap development",
+  "开盘缺口": "Opening gap",
+  "向上尝试": "High attempt",
+  "高周期聚合 K 线": "Higher-timeframe aggregate bar",
+  "双内包": "Double inside bars",
+  "内包线": "Inside bar",
+  "内包外包内包": "Inside-outside-inside",
+  "向下尝试": "Low attempt",
+  "等幅投射": "Measured move",
+  "微通道": "Micro channel",
+  "微缺口": "Micro gap",
+  "大趋势反转发展": "Major trend reversal development",
+  "开盘双向突破模式": "Opening breakout mode",
+  "开盘反转": "Opening reversal",
+  "外包线": "Outside bar",
+  "区间突破": "Trading range breakout",
+  "反转 K 线": "Reversal bar",
+  "交易时段切换": "Session change",
+  "脉冲与通道": "Spike and channel",
+  "意外长 K 线": "Surprise bar",
+  "三推楔形": "Three-push wedge",
+  "紧通道": "Tight channel",
+  "窄幅区间": "Tight trading range",
+  "趋势 K 线": "Trend bar",
+  "趋势线": "Trend line",
+  "趋势线回测": "Trend line retest",
+  "楔形": "Wedge",
+  "日线": "Daily",
+  " 分钟": " min",
+  "未知": "Unknown",
+  "交易日 ": "Trading date ",
+  "保守可知时间 ": "Conservative availability ",
+  "已收盘时间 ": "Closed at ",
+  "纽约时间 ": "New York time ",
+  "PA 观察 / 确认 · ": "PA observation / confirmation · ",
+  "未标方向": "Direction unmarked",
+  "可知时刻 ": "Available at ",
+  " · 确认 ": " · Confirmed ",
+  "尚无确认时刻": "No confirmation time yet",
+  "既有判断 · ": "Recorded interpretation · ",
+  "未提供": "Not provided",
+  "质量 · ": "Quality · ",
+  "事件未标质量": "Event quality unmarked",
+  " · 研究观察": " · Research only",
+  "原始锚点（不代表当时已知） · ": "Original anchors (availability may differ) · ",
+  "已关闭提示；可继续 Tab 切换。": "Tooltip dismissed. Use Tab to continue.",
+  "当前窗口没有可用 K 线": "No usable bars in this window",
+  "悬停、点按或用 Tab 聚焦 K 线 / PA 标记，查看精确数值与证据。": "Hover, tap or focus a bar or PA marker with Tab to inspect values and evidence.",
+  "事件定位需要窗口内的已收盘 K 线。": "Event inspection requires closed bars within the window.",
+  " 根": " bars",
+  " 根 · 按收盘顺序等距": " bars · Evenly spaced by close order",
+  "指数均线": "Exponential moving average",
+  "量加权均价": "Volume-weighted average price",
+  "波动幅度": "Volatility",
+  "相对强弱": "Relative strength",
+  "枢轴点": "Pivot point",
+  "柱值": "Histogram value",
+  "已断开 · 原生语境不可用": "Disconnected · Native context unavailable",
+  "历史时刻未记录原生解读，禁止后来快照回填。": "Native interpretation was unavailable at this historical time. Later snapshots are excluded.",
+  "当前快照证据已隐藏，不能当作该时刻已知信息。": "Current snapshot evidence is hidden to preserve the historical cutoff.",
+  "尚无匹配证据": "No matching evidence yet",
+  "收盘高于": "Close above",
+  "收盘低于": "Close below",
+  "收盘相等": "Close equal to",
+  "线": "Line",
+  "信号": "Signal",
+  "柱": "Histogram",
+  "枢轴": "Pivot",
+  "柱变动 ": "Histogram change ",
+  "仅描述相对强弱": "Relative strength only",
+  "缺少匹配原生值": "No matching native value",
+  "当前快照无匹配原生指标。": "This snapshot has no matching native indicators.",
+  "已断开 · 原生指标属于上次快照，现已隐藏；刷新成功后再显示。": "Disconnected · Native indicators from the previous snapshot are hidden until a refresh succeeds.",
+  "历史定位隐藏原生快照：当前供应商查询不是该事件当时的依据。": "Native snapshots are hidden in historical inspection. Current provider results were unavailable at the event time.",
+  "历史原生查询明细未重建。留存决策包内如有当时快照，可展开决策证据查看。": "Historical native queries were not reconstructed. Open archived decision evidence for any snapshots captured at the time.",
+  "最新返回不等于实时或充分暖机；输入质量 / 暖机未知。与本地指标分离，负 direction 仅原值不推断方向。显示 ": "Returned values may be delayed. Input quality and warm-up are unknown. Provider and local indicators are separate. Negative direction values are shown as returned. Showing ",
+  " 项 / 全局 ": " of ",
+  " 配置": " configured entries",
+  "；快照已截断": "; snapshot truncated",
+  "当前标的未取得原生快照；供应商指标未请求或尚未返回。": "No provider indicator snapshot for this symbol yet.",
+  "标的 / 类型 / 周期": "Symbol / type / interval",
+  "状态 / 有效时点 / 接收": "Status / effective time / receipt",
+  "参数 / 多列值": "Parameters / output values",
+  "有效时点: ": "Effective time: ",
+  "无可用值": "No usable value",
+  "按有效时点年龄: ": "Age at effective time: ",
+  "接收: ": "Received: ",
+  "请求参数: ": "Requested parameters: ",
+  "返回参数: ": "Returned parameters: ",
+  "无当前可用值": "No current value",
+  "查询窗口 / 来源 / 质量 / 多输出明细": "Query window / source / quality / output details",
+  "截点前收盘": "Close before cutoff",
+  "合成 K 线": "Synthetic bars",
+  "K 线按实际接收可见": "Bars visible at actual receipt",
+  "历史 K 线按收盘重建": "Historical bars reconstructed from closes",
+  "K 线包含实际接收与历史重建": "Bars combine actual receipt and historical reconstruction",
+  "历史回放 · ": "Historical replay · ",
+  "K 线来源未知": "Unknown bar source",
+  " · 交易日": " · Trading date",
+  "已断开 · 保留上次快照": "Disconnected · Last snapshot retained",
+  "历史定位": "Historical inspection",
+  "已断开 · 暂无快照": "Disconnected · No snapshot",
+  "快照数据提示 · ": "Snapshot data note · ",
+  "存在隔离修订或迟到数据 · 结构基于首次接收版 K 线，须另库复核。": "Quarantined revisions or late data present. Structure uses the first received bar versions. Review revisions in a separate database.",
+  "来源 ": "Source ",
+  "累计 ": "Total ",
+  "收盘 ": "Close ",
+  "快照时距收盘 ": "Snapshot age since close ",
+  " 秒": " seconds",
+  "报价 ": "Quote ",
+  " · 点差 ": " · Spread ",
+  "传输 ": "Transport ",
+  "等待": "Wait",
+  "持有": "Hold",
+  "观察突破": "Watch breakout",
+  "观察回测": "Watch retest",
+  "条件性多头研判": "Conditional long assessment",
+  "复核止损": "Review stop",
+  "复核止盈": "Review profit target",
+  "复核离场": "Review exit",
+  "证据不足": "Insufficient evidence",
+  "当前没有满足条件的多头结构": "No eligible long setup",
+  "截点位于 XNYS 常规时段之外": "Cutoff is outside the regular XNYS session",
+  "本场尚无收盘 K 线": "No closed bars for this session yet",
+  "预期收盘 K 线尚未到达": "The expected closed bar has yet to arrive",
+  "截点前没有可用的收盘 K 线": "No usable closed bars before the cutoff",
+  "缺少截点当时的冻结行情": "No frozen market data at the cutoff",
+  "仓位预设缺少成本、止损或目标": "The position preset requires a cost, stop and target",
+  "目标价须高于成本及止损": "The target must be above the cost and stop",
+  "收盘已触及或跌破原始止损": "The close reached or fell below the original stop",
+  "收盘已触及或超过计划目标": "The close reached or exceeded the planned target",
+  "收盘仍在原始止损和目标之间": "The close remains between the original stop and target",
+  "候选结构满足观察条件，等待收盘突破": "The candidate qualifies for monitoring. Await a breakout on the close.",
+  "结构已确认，等待有效回测": "Structure confirmed. Await a valid retest.",
+  "已确认的多头结构满足当前收盘条件": "The confirmed long setup meets the current close conditions",
+  "收盘已触及或跌破剧本止损": "The close reached or fell below the setup stop",
+  "收盘已到达剧本目标": "The close reached the setup target",
+  "通往目标的路径存在阻挡价位": "A price level blocks the path to the target",
+  "与高周期方向冲突": "Conflicts with the higher-timeframe direction",
+  "当前剩余盈亏比不足": "Remaining reward-to-risk is too low",
+  "当前点差超过剩余目标空间的成本预算": "The spread exceeds the cost budget for the remaining move to target",
+  "当前价位或市场语境尚未满足入场条件": "Price or market context has yet to meet entry conditions",
+  "剧本价位关系无效": "Invalid setup price geometry",
+  "模型调用未开启": "Model calls disabled",
+  "模型服务未配置": "Model service unconfigured",
+  "截点没有留存的模型判断": "No archived model decision at the cutoff",
+  "模型在截点前尚未返回": "No model response by the cutoff",
+  "模型队列已满": "Model queue full",
+  "先前模型调用中断": "Previous model call interrupted",
+  "实际接收": "Actual receipt",
+  "按公开时间模拟": "Simulated public availability",
+  "合成样例": "Synthetic example",
+  "历史 K 线重建": "Historical bar reconstruction",
+  "实际接收与历史重建": "Actual receipt and historical reconstruction",
+  "来源未知": "Unknown source",
+  "可见性未知": "Unknown visibility",
+  " · 事件 ": " · Event ",
+  " · 模拟可见 ": " · Simulated availability ",
+  " · 导入 ": " · Imported ",
+  " · 实际接收 ": " · Actual receipt ",
+  "正在读取冻结的完整盘口…": "Loading the full frozen order book…",
+  "未记录此决策包的完整盘口。": "Full order book unavailable for this decision packet.",
+  "完整盘口读取失败 · HTTP ": "Full order book load failed · HTTP ",
+  "完整盘口与当前决策包不匹配": "Full order book mismatches this decision packet",
+  "成本": "Cost",
+  "触发": "Trigger",
+  "原始止损": "Original stop",
+  "止损": "Stop",
+  "目标": "Target",
+  "实时": "Live",
+  "历史重算": "Historical recomputation",
+  "历史留存": "Historical archive",
+  "不可用，采用规则": "Unavailable, using rules",
+  "等待返回，采用规则": "Pending response, using rules",
+  "可用": "Available",
+  "已过期": "Expired",
+  "不可用": "Unavailable",
+  "已连接": "Connected",
+  "已断开": "Disconnected",
+  "未开启": "Disabled",
+  "连接中": "Connecting",
+  "已停止": "Stopped",
+  "已响应": "Responded",
+  "无数据": "No data",
+  "当前来源": "Current sources",
+  "盘口 ": "Order book ",
+  "新闻 ": "News ",
+  "行情连接 ": "Market connection ",
+  "检查于 ": "Checked at ",
+  "报价": "Quote",
+  "盘口": "Order book",
+  " 最近接收 ": " Last received ",
+  "等待符合当前规则的可核验证据": "Awaiting verifiable evidence that meets the current rules",
+  "结构": "Setup",
+  "等待更新": "Waiting for an update",
+  "冻结记录已过期": "Frozen record expired",
+  "实时记录": "Live record",
+  "历史重建": "Historical reconstruction",
+  "状态 · ": "Status · ",
+  "冻结规则 ": "Frozen rule ",
+  "规则 ": "Rule ",
+  " · 决策截至 ": " · Decision as of ",
+  " · 收盘 ": " · Close ",
+  "依据 · ": "Evidence · ",
+  " · 重新核对点差与目标空间": " · Recheck the spread and remaining move to target",
+  "改变判断 · 规则 ": "What would change the decision · Rule ",
+  "等待下一根收盘或新的结构证据": "Wait for the next closed bar or new structural evidence",
+  "消息 · ": "News · ",
+  "截点前无相关消息": "No relevant news before the cutoff",
+  "展开冻结决策证据与盘口": "Open frozen decision evidence and order book",
+  "K 线 · ": "Bars · ",
+  "未记录": "Unrecorded",
+  "展开后读取完整盘口。": "Expand to load the full order book.",
+  "已断开 · 决策简报已暂停显示。": "Disconnected · Decision brief paused.",
+  "历史定位隐藏最新决策简报：最新报价、高周期与 R:R 不能回填至历史时刻。": "Historical inspection hides the latest brief and its quotes, higher-timeframe data and R:R.",
+  "等待决策包": "Waiting for a decision packet",
+  "暂无": "No ",
+  "决策包。": " decision packet yet.",
+  "正在读取": "Loading ",
+  "的决策与证据。": " decision and evidence.",
+  "当前行情流暂无决策简报。": "No decision brief for this market stream.",
+  "区间位置 ": "Range location ",
+  "波动 ": "Volatility ",
+  "隔夜缺口 ": "Overnight gap ",
+  "市场周期": "Market cycle",
+  "局部结构": "Local structure",
+  "高周期一致性": "Higher-timeframe alignment",
+  "未连接": "Disconnected",
+  "当前无更粗周期流可供对照": "No coarser interval available for comparison",
+  "报价点差与延迟": "Quote spread and latency",
+  "微结构证据": "Microstructure evidence",
+  "阻挡价位: ": "Blocking levels: ",
+  " · 占目标 ": " · Share of move to target ",
+  "报价点差: ": "Quote spread: ",
+  " · 触发后可判定 ": " · Resolved after trigger ",
+  " 例": " cases",
+  " · 先达目标 ": " · Target reached first ",
+  " · 触发后样本偏少": " · Small post-trigger sample",
+  " · 旧版价格路径先达目标 ": " · Legacy price path reached target first ",
+  "样本基线 (probability=None): n=": "Sample baseline (probability=None): n=",
+  "支持依据 · Pro": "Supporting evidence",
+  "暂无明确支持依据": "No clear supporting evidence yet",
+  "反对 / 风险依据 · Con": "Opposing evidence and risks",
+  "暂无额外风险提示": "No additional risks flagged",
+  "失效剧本 · Invalidation Playbook": "Invalidation playbook",
+  "保持观察，等待清晰结构": "Continue observing until clearer structure develops",
+  "证据、锚点与来源": "Evidence, anchors and sources",
+  "反例 / 边界：": "Counterexample / limits:",
+  " · 来源": " · Source",
+  "来源阅读范围与限制": "Source scope and limitations",
+  "当前窗口无符合条件的事件": "No matching events in this window",
+  " · 定位历史": " · Inspect history",
+  "定位可知时刻 ": "Inspect evidence available at ",
+  "（纽约）": " (New York)",
+  "组内保存语境，不使用最新状态": "Each group preserves the context recorded at the time",
+  " 项观察": " observations",
+  "优先级 ": "Priority ",
+  "研究模式；尚未验证实时报价。": "Research mode. Live quotes are unverified.",
+  "历史定位隐藏最新累计统计。": "Historical inspection hides the latest cumulative counts.",
+  "仅展示层降频。计数为截至最新快照的累计值；retained_groups 和原始事件表为有限保留窗口。统计不是事件时刻的识别准确率。": "Display throttling only. Counts are cumulative as of the snapshot. Retained groups and the raw event table cover a limited window. Counts do not measure detection accuracy.",
+  "快照没有服务端展示分组，暂显示原始事件。": "No server-side groups in this snapshot. Showing raw events.",
+  "仅展示该事件当时保存的语境，不使用最新快照推断历史。": "Historical inspection shows the context recorded with this event.",
+  "事件未保存语境": "No context recorded for this event",
+  "历史事件未保存当时指标快照；隐藏最新计算值，避免未来信息。": "No indicator snapshot was recorded at the event time. Later values are excluded.",
+  "已定位可知时刻 ": "Inspecting evidence available at ",
+  " · 后续 K 线与事件已隐藏。": " · Later bars and events are hidden.",
+  "当前显示截至所选可知时刻": "Showing data through the selected time",
+  "快照保留 ": "Snapshot retains ",
+  " 组 · 原始事件 ": " groups · Raw events ",
+  " 条": " entries",
+  " 条原始事件": " raw events",
+  " · 有限窗口 · 观察记录": " · Limited window · Observation records",
+  "显示 ": "Showing ",
+  " 组": " groups",
+  "历史截点 · ": "Historical cutoff · ",
+  "收盘截点": "Session close cutoff",
+  "访问令牌无效。": "Invalid access token.",
+  "决策读取失败 · HTTP ": "Decision load failed · HTTP ",
+  "读取失败 · HTTP ": "Load failed · HTTP ",
+  "快照格式不正确": "Invalid snapshot format",
+  "暂无行情流": "No market streams",
+  "继续持有": "Continue holding",
+  "等待突破": "Wait for breakout",
+  "等待确认": "Wait for confirmation",
+  "突破确认": "Breakout confirmed",
+  "突破失效": "Breakout invalidated",
+  "复核结构": "Review structure",
+  "复核既定止损": "Review existing stop",
+  "价格口径待核对": "Reconcile price basis",
+  "日内计划到期": "Intraday plan expired",
+  "到期，需人工复核": "Expired · Manual review needed",
+  "计划已关闭": "Thread closed",
+  "已生效保护": "Active stop",
+  "候选保护": "Candidate stop",
+  "结构验证": "Structural confirmation",
+  "保护位验证": "Protective level check",
+  "已确认摆点": "Confirmed swing point",
+  "支持原计划": "Supports the plan",
+  "挑战原计划": "Challenges the plan",
+  "原计划不变": "Plan unchanged",
+  "影响待核实": "Impact needs verification",
+  "立即关注": "Review now",
+  "背景观察": "Background observation",
+  "无中断": "No interruption",
+  "该截点无记录": "No record at this cutoff",
+  "已过时": "Stale",
+  "来自其他交易日": "From another trading date",
+  "常规交易时段外": "Outside regular trading hours",
+  "等待应到的闭合 K 线": "Awaiting the expected closed bar",
+  "缺少符合条件的已闭合 K 线": "No eligible closed bar",
+  "当前时段还未闭合": "Current session has no closed bar yet",
+  "较新的周期尚无完整行情": "Incomplete market data for a newer interval",
+  "观测早于计划或建仓": "Observation predates the plan or position",
+  "来源未声明价格口径": "Source price basis unspecified",
+  "来源口径缺少有效版本": "Source basis version invalid or missing",
+  "行情与计划的价格口径不同": "Market and plan price bases differ",
+  "行情与持仓的价格口径不同": "Market and position price bases differ",
+  "闭合 K 线输入不足": "Insufficient closed-bar inputs",
+  "闭合 K 线输入缺失": "Closed-bar inputs missing",
+  "截点未收到模型响应": "No model response by cutoff",
+  "截点无匹配模型归档": "No matching archived model at cutoff",
+  "市场证据已变化": "Market evidence changed",
+  "模型引用的证据已过时": "Model evidence expired",
+  "硬风险规则优先": "Hard risk rule takes priority",
+  "模型请求超时": "Model request timed out",
+  "影子运行": "Shadow mode",
+  "事件不触发此计划的打断策略": "Event does not meet the Thread interruption policy",
+  "达到本计划的新闻打断条件": "News met the Thread interruption policy",
+  "日内突破剧本已结束": "Intraday breakout scenario ended",
+  "点差阈值缺少证据": "Insufficient evidence for the spread threshold",
+  "日内": "Intraday",
+  "跨周": "Multiweek",
+  "波段": "Swing",
+  "清除定位": "Clear selection",
+  "价格走势": "Price chart",
+  "计划详情": "Thread details",
+  "交易计划标的": "Trade Thread symbol",
+  "最近收盘 · ": "Latest close · ",
+  "合成回放": "Synthetic replay",
+  "历史回放": "Historical replay",
+  "实时时钟": "Live clock",
+  "模拟可见时间": "Simulated availability",
+  "按收盘重建": "Reconstructed from close",
+  "已记录实际接收": "Actual receipt recorded",
+  "历史导入": "Historical import",
+  "源连接失败": "Source connection failed",
+  "源本次无数据": "Source returned no data",
+  "连接状态未知": "Unknown connection status",
+  "合成行情": "Synthetic market data",
+  "等待来源记录": "Waiting for source record",
+  "此回放的行情、新闻与成交均为虚构。": "This replay uses invented market data, news and fills.",
+  "按截点读取已闭合行情与可见的交易记录。": "Replay uses bars closed and trade records available by the cutoff.",
+  "按已收到的闭合 K 线观察。": "Monitoring received closed bars.",
+  "价格口径 ": "Price basis ",
+  "待确认": "Pending confirmation",
+  "可见 ": "Available ",
+  "实际导入 ": "Imported ",
+  "实际接收 ": "Received ",
+  "回放": "Replay",
+  "新闻连接 ": "News connection ",
+  "有记录": "Recorded",
+  "图表存在缺口 · ": "Chart gap · ",
+  "行情源连接失败，显示已记录数据。": "Market feed disconnected. Showing recorded data.",
+  " 股": " shares",
+  "  ·  确认 ": "  · Confirmation ",
+  "新闻 · ": "News · ",
+  "买一": "Best bid",
+  "卖一": "Best ask",
+  " 收盘": " close",
+  "确认": "Confirmation",
+  "失效": "Invalidation",
+  "保护复核": "Review stop",
+  " 收盘 ": " close ",
+  "，跳空越过 ": ", gapped across ",
+  "，达到 ": ", reached ",
+  " 保护位。": " protective level.",
+  "，跌破 ": ", broke below ",
+  "，结构条件保持有效。": ", structural condition still holds.",
+  "公告已更正。": "The announcement was corrected.",
+  "宏观事件触发计划提醒。": "A macro event triggered a Thread alert.",
+  "新闻挑战原计划。": "News challenges the plan.",
+  " 人工记账": " Manually recorded ",
+  "买入 ": "buy of ",
+  "卖出 ": "sell of ",
+  " 股。": " shares.",
+  "已人工确认计划修订 ": "Manually confirmed plan revision ",
+  "等待下一次计划相关的已闭合证据。": "Waiting for the next closed evidence relevant to this Thread.",
+  "核对行情与账本的价格口径 · ": "Reconcile the market and ledger price basis · ",
+  "持仓仍为 ": "Position remains ",
+  " 股，按原保护计划人工复核。": " shares. Review against the original protective plan.",
+  "收盘仍持有 ": "The close left ",
+  " 股日内仓位，需要人工复核。": " intraday shares open. Manual review needed.",
+  "复核现有 ": "Review the existing ",
+  " 股日内仓位。": " intraday shares.",
+  "日内剧本结束，当前空仓。": "Intraday setup ended. Position is flat.",
+  "按原计划继续持有 ": "Continue holding ",
+  "继续跟踪这个计划，当前空仓。": "Keep monitoring this Thread. Position is flat.",
+  "当前持有 ": "Holding ",
+  "当前空仓。": "Position is flat.",
+  "新闻版本 ": "News version ",
+  "摆点低价": "Swing low",
+  "收盘": "Close",
+  "来源 / 版本": "Source / version",
+  "原始发布时间": "Original publication time",
+  "来源更新时间": "Source update time",
+  "可见时间": "Available at",
+  "本地导入时间": "Local import time",
+  "本地接收时间": "Local receipt time",
+  "路由": "Routing",
+  "原因": "Reason",
+  "预期": "Expectation",
+  "意外程度": "Surprise",
+  "截点点差": "Spread at cutoff",
+  "关闭": "Close",
+  "新闻版本": "News version",
+  "行情证据": "Market evidence",
+  "新闻摘要": "News summary",
+  "查看旧版 v": "View previous version v",
+  "来源": "Source",
+  "闭合时间": "Close time",
+  "摆点确认": "Swing confirmation",
+  "实际导入": "Actual import",
+  "口径": "Time basis",
+  "模拟时钟": "Simulated clock",
+  "已记录接收": "Recorded receipt",
+  "当前图表窗口没有该根 K 线。": "This bar is outside the chart window.",
+  "买卖报价 (BBO)": "Best bid and offer (BBO)",
+  "盘口深度 (L2)": "Order book depth (L2)",
+  "反对": "Opposing",
+  "支持": "Supporting",
+  "证据 ID": "Evidence ID",
+  "归档行情流": "Archived market stream",
+  "来源 ID / 版本": "Source ID / version",
+  "事件时间": "Event time",
+  "模拟接收": "Simulated receipt",
+  "归档接收": "Archived receipt",
+  "有效至": "Expires at",
+  "时间戳口径": "Timestamp basis",
+  "点差": "Spread",
+  "买一时间": "Best bid time",
+  "卖一时间": "Best ask time",
+  "覆盖范围": "Coverage",
+  "归档档数（买 / 卖）": "Archived levels (bid / ask)",
+  "已接收档数（买 / 卖）": "Received levels (bid / ask)",
+  "买盘档位": "Bid ladder",
+  "卖盘档位": "Ask ladder",
+  "收盘价": "Close price",
+  "实时归档": "Live archive",
+  "事后重算": "Recomputed after the fact",
+  "模拟模型": "Simulated model",
+  "等待响应": "Waiting for response",
+  "已选择": "Selected",
+  "弃权": "Abstained",
+  "规则判断": "Rule-based assessment",
+  "Jev · 事后模拟复算": "Jev · Simulated recomputation",
+  "回放截点": "Replay cutoff",
+  "复算结果": "Recomputed result",
+  "模型状态": "Model status",
+  "模型": "Model",
+  "模型响应": "Model response",
+  "生成耗时": "Generation time",
+  "模型选择": "Model selection",
+  "模型置信度": "Model confidence",
+  "价格口径": "Price basis",
+  "已对齐": "Matched",
+  "原计划": "Original plan",
+  " 确认": " confirmation",
+  " 观察": " observation",
+  "成本 ": "Cost ",
+  "自上次以来": "Since last review",
+  "当前动作": "Current action",
+  "改变条件": "What would change it",
+  "查看原计划": "See original plan",
+  "证据": "Evidence",
+  "风险": "Risk",
+  "背景": "Context",
+  "其余 ": "Remaining ",
+  " 条证据": " evidence entries",
+  "截点内没有该类证据。": "No evidence of this type at the cutoff.",
+  "已定位 ": "Selected ",
+  "此周期或窗口缺少所选 K 线": "Selected bar unavailable at this interval or in this window",
+  "登记计划": "Opened Thread",
+  "关闭计划": "Closed Thread",
+  "人工确认计划修订": "Manually confirmed plan revision",
+  "结构失效": "Structure invalidated",
+  "人工记账": "Manually recorded ",
+  " 股 ": " shares ",
+  "截至 ": "As of ",
+  "共用": "Shared",
+  "查看更早变化": "See earlier changes",
+  "计划读取失败 · HTTP ": "Trade Thread load failed · HTTP ",
+  "市场截点与计划不一致。": "Market cutoff and Thread do not match.",
+  "读取失败 · 上次截点": "Load failed · Previous cutoff retained",
+  "本地仓位预设": "Local position preset",
+  "说明": "Note",
+  "，": ", ",
+  "（": " (",
+  "）": ")",
+  "。": ".",
+  "查看线程": "View Thread",
+  "原始记录解读": "Original recorded interpretation",
+  "首根 5m": "First 5m close",
+  "新闻可见前": "Before news",
+  "宏观新闻": "Macro news",
+  "收盘回报前": "Before close receipt",
+  "B 人工卖出": "B manual sale",
+  "下影触及": "Lower wick touches stop",
+  "A 保护复核": "A stop review",
+  "公司公告": "Issuer announcement",
+  "独立监测": "Independent monitor",
+  "更正可见前": "Before correction",
+  "公告更正": "Issuer correction",
+  "盘前事件前": "Before premarket event",
+  "盘前事件": "Premarket event",
+  "盘前截点": "Premarket cutoff",
+  "首根常规 5m": "First regular-session 5m close",
+  "剧本变化": "Setup change",
+  "日线守住突破区就继续持有；若发生重大客户服务中断，复核理由": "Hold while daily closes defend the breakout area. Review the thesis if a major customer service outage occurs.",
+  "五分钟收盘突破确认后观察延续": "Watch for follow-through once a five-minute close confirms the breakout.",
+  "Federal Reserve rate decision · 模拟利率路径超出预期": "Federal Reserve rate decision · Simulated rate path above expectations",
+  "模拟公司公告 · 客户服务受到中断影响": "Synthetic issuer announcement · Customer service disrupted",
+  "模拟独立探针 · 检测到集群故障，客户影响待核实": "Synthetic independent probe · Cluster failure detected, customer impact unconfirmed",
+  "模拟更正 · 故障限于内部测试集群，客户服务未受影响": "Synthetic correction · Failure limited to internal test cluster, customer service unaffected",
+  "未取得匹配原生值；不回退本地计算": "No matching provider value. Local values are reported separately.",
+  "原生结果在本次观察之后才可知": "Provider result became available after this observation",
+  "原生参数与所需参数不一致": "Provider parameters differ from the request",
+  "原生最新值缺失": "Latest provider value missing",
+  "原生有效时点与当前K线不一致": "Provider effective time differs from the current bar",
+  "接收或观察时尚未闭合": "The bar was still open at receipt or observation",
+  "原生有效时点不符合交易日收盘语义": "Provider effective time does not match the session close",
+  "replay_native_not_reconstructed": "Provider indicators were not reconstructed for this replay.",
+  "原生有效值已过期": "Provider value has expired",
+  "原生值未定义或格式无效": "Provider value undefined or malformed",
+  "K线存在已知修订/迟到数据；首次接收close未重算，暂停原生比较": "Provider comparison paused. Revisions or late bars are known and first-received closes have not been recomputed.",
+  "未记录当时原生解读，禁止以后来快照回填": "No contemporaneous provider interpretation was recorded. Later snapshots are excluded.",
+  "原生周期/来源不受支持（包括派生15m）；不得替用其它周期": "Unsupported provider interval or source, including derived 15-minute bars. Other intervals are excluded.",
+  "XNYS 历史回放。实收 K 线按接收时刻可见，历史导入按收盘时刻重建。": "XNYS historical replay. Received bars become visible at receipt. Historical imports are reconstructed from close times.",
+  "数值判定是项目工程近似；不能由价格形态证明机构动机、未来方向或交易胜率。": "Numerical rules are engineering approximations. Price patterns cannot establish institutional intent, future direction or trade win rates.",
+  "观察优先：预热、区间或过渡语境；缺乏明确方向不等于新的交易指令。": "Prioritize observation during warm-up, ranges and transitions. A lack of direction creates no new trade instruction.",
+  "仅呈现结构变化；方向标签不是下单建议，未知胜率保持未知。": "Only structural changes are shown. Direction labels do not recommend orders. Win rates remain unknown.",
+  "Robinhood 主动只读获取；默认接受省略 interpolated 字段的原始K线并记录 INTERPOLATION_OMITTED 溯源（显式 interpolated=true 或无效标记一律拒绝；可用 --strict-interpolation 严格拒绝省略）。本地 EMA/RSI 独立计算，不等于供应商指标。日线时间为 XNYS 交易日实际收盘时刻（常规 16:00 ET / 提前收盘日 13:00 ET）。存在隔离修订或迟到数据时，解释基于首次接收版K线且未重算，须另库复核，不应依赖其结构判断。接收器不是行情供应商；RECENT仅表示K线符合当前时段/日历新鲜度，不代表已验证实时报价。": "Robinhood is accessed read-only. By default, raw bars that omit interpolated are accepted and marked INTERPOLATION_OMITTED. Explicit true or invalid flags are rejected. Use --strict-interpolation to reject omissions. Local EMA and RSI are independent of provider indicators. Daily bars use the actual XNYS close (16:00 ET, or 13:00 ET on early-close days). With quarantined revisions or late data, review the first-received bars in a separate database before relying on the structure. RECENT denotes session and calendar freshness. Live quotes are unverified.",
+ };
+ const url = new URL(location.href);
+ const useEnglish = url.searchParams.get('lang') === 'en';
+ const text = source => useEnglish && Object.hasOwn(english, source) ? english[source] : source;
+
+ function initialize() {
+  const select = document.getElementById('language');
+  select.value = useEnglish ? 'en' : 'zh-CN';
+  document.documentElement.lang = select.value;
+  if (useEnglish) {
+   const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT, {
+    acceptNode: node => ['SCRIPT', 'STYLE'].includes(node.parentNode.nodeName)
+     ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+   });
+   while (walker.nextNode()) {
+    const node = walker.currentNode, source = node.nodeValue.trim();
+    const value = text(source);
+    if (value !== source) node.nodeValue = node.nodeValue.replace(source, value);
+   }
+   for (const item of document.querySelectorAll('[aria-label]')) {
+    item.setAttribute('aria-label', text(item.getAttribute('aria-label')));
+   }
+  }
+  select.addEventListener('change', () => {
+   url.searchParams.set('lang', select.value);
+   location.assign(url.href);
+  });
+ }
+
+ return {useEnglish, text, initialize};
+})();
+</script>
+<script src="/thread-dashboard.js" defer></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="mast-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>Price Action Lens</div>
+    <div class="connection">
+      <select id="language" aria-label="Language / 语言">
+        <option value="zh-CN" lang="zh-CN">中文</option><option value="en" lang="en">English</option>
+      </select>
+      <label class="control">访问令牌<input type="password" id="token" autocomplete="off" placeholder="PA_LENS_TOKEN"></label>
+      <button id="connect">读取 / 刷新</button>
+      <label id="auto-control" class="control"><input type="checkbox" id="auto">每 5 秒刷新</label>
+      <select id="streams" aria-label="行情流" disabled><option value="">选择行情流</option></select>
+      <button id="workbench-toggle" type="button" hidden>原始观察</button>
+    </div>
+  </div>
+</header>
+<main>
+  <section class="hero" aria-labelledby="hero-symbol">
+    <div class="instrument">
+      <div class="symbol-line"><h1 id="hero-symbol">价格行为观察台</h1><span id="hero-context" class="small"></span></div>
+      <div class="quote numbers" id="hero-quote" hidden>
+        <span id="hero-close-label" class="small">最近收盘</span><strong id="hero-close">—</strong>
+        <time id="hero-time" class="small"></time>
+      </div>
+    </div>
+    <div class="meta-line">
+      <strong id="status" class="small" role="status">尚未读取数据</strong>
+      <span class="small" id="hero-scope">研究观察 · 未验证实时报价</span>
+    </div>
+    <div id="replay-controls" hidden>
+      <strong id="replay-clock" class="small"></strong>
+      <div id="replay-anchors"></div>
+    </div>
+    <p id="quality-warning" hidden></p>
+    <div id="error" role="alert"></div>
+    <details class="feed-details">
+      <summary>行情来源与数据口径</summary>
+      <p id="notice" class="small">使用访问令牌读取已接纳的收盘 K 线。接收器不是行情供应商。</p>
+      <p id="meta" class="small numbers"></p>
+    </details>
+  </section>
+
+  <div id="thread-workbench" hidden>
+    <section id="thread-selector-panel" class="workbench-surface" aria-labelledby="thread-heading">
+      <div class="workbench-heading">
+        <h2 id="thread-heading">交易计划</h2><span id="thread-count"></span>
+      </div>
+      <div id="thread-rows" aria-label="选择交易计划"></div>
+    </section>
+    <div id="thread-chart-slot"></div>
+    <div id="thread-brief-slot"></div>
+  </div>
+  <section id="thread-timeline" class="workbench-surface" aria-labelledby="thread-timeline-heading" hidden>
+    <div class="workbench-heading timeline-heading">
+      <h2 id="thread-timeline-heading">决策时间线</h2>
+      <span id="thread-timeline-clock" class="small numbers"></span>
+    </div>
+    <div id="thread-navigation" hidden></div>
+    <div id="thread-changes"></div>
+  </section>
+  <section id="legacy-native" class="native-panel" aria-labelledby="native-heading">
+    <div class="section-head">
+      <div class="native-heading"><h2 id="native-heading">原生优先 PA 指标</h2><span class="small">Robinhood · 来源质量 / 暖机未知</span></div>
+      <details><summary>完整证据与参数</summary><pre id="native-context-evidence">尚无证据</pre></details>
+    </div>
+    <div id="native-context"><p class="empty-note">等待当前周期的原生指标。</p></div>
+  </section>
+
+  <figure id="market-chart" class="surface" aria-labelledby="chart-heading">
+    <figcaption class="chart-head section-head">
+      <div class="chart-caption"><h2 id="chart-heading" tabindex="-1">收盘 K 线</h2><span id="chart-period" class="small">纽约时间</span></div>
+      <div class="legend" aria-label="图例"><span class="up">收涨</span><span class="down">收跌</span><span class="observed">PA 可知时刻</span></div>
+      <div id="thread-chart-periods" aria-label="图表周期" hidden></div>
+    </figcaption>
+    <div id="thread-chart-levels" hidden></div>
+    <div class="chart-frame">
+      <svg id="chart" role="group" aria-label="已收盘 OHLC 蜡烛图"></svg>
+      <p id="chart-empty">读取快照后显示已收盘 K 线</p>
+    </div>
+    <div class="chart-footer">
+      <div>
+        <p id="range" class="small numbers"></p>
+        <p id="focus-info">点击事件时刻可定位历史。</p>
+      </div>
+      <button id="clear-focus" disabled>返回最新快照</button>
+    </div>
+    <div class="chart-inspection">
+      <div id="chart-tooltip" class="numbers" role="status" aria-live="polite">悬停、点按或用 Tab 聚焦 K 线 / PA 标记，读取对应数据。</div>
+    </div>
+  </figure>
+
+  <section class="surface copilot-panel" id="copilot-section" aria-labelledby="copilot-heading">
+    <div class="section-head copilot-head">
+      <div class="native-heading"><h2 id="copilot-heading">决策副驾简报 · Decision Brief</h2><span id="copilot-stance" class="badge small">观察模式</span><span id="copilot-env" class="badge small"></span></div>
+      <span class="small">仅辅助研判 · 无自动下单 · probability=None</span>
+    </div>
+    <div id="decision-controls" hidden>
+      <label class="control">本地仓位预设
+        <select id="decision-position"><option value="flat">空仓</option><option value="sample-long" disabled>示例多仓</option></select>
+      </label>
+    </div>
+    <div id="copilot-body"><p class="empty-note">读取快照后显示市场周期、高周期一致性、R:R 与正反证据。</p></div>
+  </section>
+
+  <section class="surface" aria-labelledby="events-heading">
+    <div class="event-head">
+      <div class="section-head"><h2 id="events-heading">事件与解读</h2><span id="event-window" class="small">快照有限窗口 · 研究观察</span></div>
+      <div class="filters">
+        <label class="control">视图<select id="event-mode"><option value="grouped">重点分组</option><option value="raw">原始事件</option></select></label>
+        <label class="control">形态<select id="family-filter"><option value="">全部</option></select></label>
+        <label class="control">状态<select id="status-filter"><option value="">全部</option></select></label>
+        <label id="basic-control" class="control"><input type="checkbox" id="show-basic">显示基础 K 线 / 缺口</label>
+        <span id="event-count" class="small numbers" aria-live="polite" hidden></span>
+      </div>
+      <details><summary>展示层过滤 / 冷却统计与配置</summary><pre id="display-stats">尚未读取</pre></details>
+    </div>
+    <table id="events-table">
+      <thead><tr><th scope="col">可知时刻 · 纽约</th><th scope="col">形态 / 状态</th><th scope="col">证据解读</th></tr></thead>
+      <tbody id="events"></tbody>
+    </table>
+    <p id="events-empty" class="empty-note">尚未读取事件</p>
+  </section>
+
+  <details class="surface diagnostics"><summary>Robinhood 原生查询明细</summary><p id="native-notice" class="small">等待原生指标快照。</p><div id="native-indicators"></div></details>
+  <details class="surface diagnostics"><summary>纯价格结构语境与数据质量</summary><pre id="context">等待数据</pre></details>
+  <details class="surface diagnostics">
+    <summary>本地诊断指标</summary>
+    <p class="small">本地 EMA、RSI 和 ATR 根据已接纳的 K 线独立计算。供应商数值另列，数据质量仍以原始记录为准。</p>
+    <pre id="local-indicators">等待数据</pre>
+  </details>
+</main>
+<script>
+'use strict';
+
+const ui = globalThis.dashboardLanguage?.text ?? (source => source);
+globalThis.dashboardLanguage?.initialize();
+
+const $ = id => document.getElementById(id);
+const nyFormat = new Intl.DateTimeFormat('en-CA', {
+ timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit',
+ hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
+});
+const statuses = {
+ RECENT:ui('时段内收盘'), STALE:ui('行情已过期'), FUTURE:ui('时间异常'), HISTORICAL:ui('历史数据'),
+ READY_FOR_RESEARCH:ui('可供研究'), WARMUP:ui('暖机中'), WAITING_FOR_DATA:ui('等待行情'),
+ UNKNOWN_READINESS:ui('状态未知'), NOT_READY:ui('行情待就绪'), TRANSPORT_ERROR:ui('行情获取失败'),
+ DATA_REVIEW_REQUIRED:ui('存在隔离记录'), DATA_QUALITY_UNKNOWN:ui('数据质量未知'),
+ PARTIAL_DATA:ui('行情缺失'), NO_USABLE_BARS:ui('无可用行情'),
+ observed:ui('已观察'), candidate:ui('候选'), confirmed:ui('已确认'), invalidated:ui('已失效'),
+ triggered:ui('已触发'), resolved:ui('已结案'), expired:ui('已到期'), completed:ui('已完成'), reached:ui('目标触及'), failed:ui('失败'),
+ long:ui('多头'), short:ui('空头'), neutral:ui('中性')
+};
+const families = {
+ barbwire:ui('重叠震荡'), body_gap:ui('实体缺口'), breakout_follow_through:ui('突破跟随'),
+ breakout_observation:ui('突破观察'), breakout_test:ui('突破回测'), climax:ui('高潮脉冲'), data_gap:ui('数据缺口'),
+ disappointment_follow_through:ui('突破预期落空'), doji:ui('十字线'), double_bottom:ui('双底'), double_top:ui('双顶'), ema_first_return:ui('首次回测 EMA'),
+ ema_gap:ui('EMA 缺口'), failed_breakout:ui('突破失败'), failed_failure:ui('失败后的恢复'),
+ final_flag_development:ui('末旗发展'), gap_development:ui('缺口发展'), gap_open:ui('开盘缺口'), high_attempt:ui('向上尝试'),
+ higher_timeframe_bar:ui('高周期聚合 K 线'), ii:ui('双内包'), inside_bar:ui('内包线'), ioi:ui('内包外包内包'),
+ low_attempt:ui('向下尝试'), measured_move:ui('等幅投射'), micro_channel:ui('微通道'), micro_gap:ui('微缺口'),
+ mtr_development:ui('大趋势反转发展'), opening_breakout_mode:ui('开盘双向突破模式'), opening_reversal:ui('开盘反转'),
+ outside_bar:ui('外包线'), range_breakout:ui('区间突破'), reversal_bar:ui('反转 K 线'), session_reset:ui('交易时段切换'),
+ spike_and_channel:ui('脉冲与通道'), surprise_bar:ui('意外长 K 线'), three_push_wedge:ui('三推楔形'),
+ tight_channel:ui('紧通道'), tight_trading_range:ui('窄幅区间'), trend_bar:ui('趋势 K 线'),
+ trend_line:ui('趋势线'), trend_line_retest:ui('趋势线回测'), wedge:ui('楔形')
+};
+let snapshot = null, focusEvent = null, requestNumber = 0, nativeStale = false;
+let chartData;
+let replayCutoff = null;
+let decision = null, decisionError = '', decisionEpoch = 0, decisionRequest = 0;
+let liveInFlight = false, liveWanted = false, depth = null;
+const observationStartedAt = Date.now();
+const renderedNewsVersions = new Set(), renderedModelPackets = new Set();
+
+function replayMode() { return !!snapshot?.replay; }
+function historicalFocus() { return focusEvent && (!replayMode() || !replayCutoff); }
+function decisionEnabled() { return !!snapshot?.dashboard_mode || replayMode(); }
+function activeStream() { return snapshot?.streams[Number($('streams').value) || 0]; }
+function visibleAt(event) { return event?.visible_at || event?.observed_at; }
+
+function translated(value, dictionary) {
+ return Object.hasOwn(dictionary, value) ? dictionary[value] : value;
+}
+function eventInterpretation(event) {
+ const original = event.explanation || event.evidence;
+ if (!globalThis.dashboardLanguage?.useEnglish || !/\p{Script=Han}/u.test(label(original))) return original;
+ const summaries = {
+  candidate:'Candidate only. Confirmation is pending.',
+  confirmed:'The detector confirmed the structural condition on a closed bar.',
+  invalidated:'The detector recorded a structural invalidation.',
+  reached:'The target was reached.',
+  triggered:'The detector recorded a trigger.',
+  expired:'The observation window expired.',
+  observed:'The detector recorded this pattern on a closed bar.'
+ };
+ const summary = summaries[event.status] || 'The detector recorded a price-action event.';
+ return translated(event.family, families) + ' · ' + summary;
+}
+function label(value) {
+ return typeof value === 'string' ? value : JSON.stringify(value ?? null, null, 2);
+}
+function node(tag, value, className) {
+ const element = document.createElement(tag);
+ if (value !== undefined) element.textContent = label(value);
+ if (className) element.setAttribute('class', className);
+ return element;
+}
+function svgNode(tag, attrs, text) {
+ const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
+ for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
+ if (text !== undefined) element.textContent = text;
+ return element;
+}
+function streamKey(stream) {
+ return stream ? JSON.stringify([stream.symbol, stream.timeframe, stream.source]) : '';
+}
+function streamDescription(stream, streams) {
+ const peer = streams.some(item => item !== stream && item.symbol === stream.symbol && item.timeframe === stream.timeframe);
+ const source = !peer && stream.source?.startsWith('robinhood:') ? 'Robinhood' : stream.source;
+ return [stream.symbol, period(stream), source].join(' · ');
+}
+function period(stream) {
+ return stream?.timeframe === 'D' ? ui('日线') : stream?.timeframe ? stream.timeframe + ui(' 分钟') : '';
+}
+function instant(value) {
+ // The journal stores Python ISO timestamps to six digits. Date.parse alone loses the last three.
+ const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|([+-])(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,6}))?)?)$/.exec(value);
+ if (!parts) return null;
+ const [, local, fraction = '', sign, hours = '0', minutes = '0', seconds = '0', offsetFraction = ''] = parts;
+ const ms = Date.parse(local + 'Z');
+ if (!Number.isFinite(ms)) return null;
+ const offsetSeconds = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+ const offset = BigInt(offsetSeconds) * 1000000n + BigInt(offsetFraction.padEnd(6, '0'));
+ return BigInt(ms) * 1000n + BigInt(fraction.padEnd(6, '0')) - (sign === '-' ? -offset : offset);
+}
+function through(value, cutoff) {
+ const time = instant(value);
+ return time !== null && (cutoff === null || time <= cutoff);
+}
+function nyTime(value) {
+ const time = instant(value);
+ if (time === null) return {date:'—', clock:'—', second:'—', fractional:false};
+ const fraction = (time % 1000000n + 1000000n) % 1000000n;
+ const stamp = Number((time - fraction) / 1000n);
+ const {year, month, day, hour, minute, second} = Object.fromEntries(
+  nyFormat.formatToParts(stamp).map(({type, value}) => [type, value])
+ );
+ return {
+  date:year + '-' + month + '-' + day, clock:hour + ':' + minute,
+  second:second + (fraction ? '.' + fraction.toString().padStart(6, '0') : ''), fractional:!!fraction
+ };
+}
+function barTime(value, timeframe) {
+ const time = nyTime(value);
+ if (timeframe === 'D' && /T00:00:00(?:Z|\+00:00)$/.test(value)) {
+  return {date:new Date(Date.parse(value)-86400000).toISOString().slice(0,10), dateOnly:true};
+ }
+ return time;
+}
+function displayNumber(value, digits = 2) {
+ if (value == null || value === '') return '—';
+ const number = Number(value);
+ if (!Number.isFinite(number)) return String(value);
+ if ((number && Math.abs(number) < 10 ** -digits) || Math.abs(number) >= 1e9) {
+  return number.toPrecision(3);
+ }
+ return number.toFixed(digits);
+}
+function updateOptions(id, values, dictionary) {
+ const select = $(id), old = select.value, empty = node('option', ui('全部'));
+ empty.value = '';
+ select.replaceChildren(empty);
+ for (const value of [...new Set(values)].sort()) {
+  const option = node('option', translated(value, dictionary));
+  option.value = value;
+  select.append(option);
+ }
+ select.value = values.includes(old) ? old : '';
+}
+function showDetails(parent, title, value) {
+ const detail = node('details');
+ detail.append(node('summary', title), node('pre', value));
+ parent.append(detail);
+ return detail;
+}
+function chartDescription(bar, stream, events) {
+ const timeframe = bar.timeframe || stream?.timeframe || ui('未知'), symbol = bar.symbol || stream?.symbol || '';
+ const time = barTime(bar.time, timeframe), ny = nyTime(bar.time);
+ const rows = [symbol + ' · ' + period({timeframe})];
+ if (timeframe === 'D') {
+  rows.push(ui('交易日 ') + time.date + ' · ' + (time.dateOnly ? ui('保守可知时间 ') : ui('已收盘时间 ')) + bar.time);
+ } else rows.push(ui('已收盘时间 ') + bar.time);
+ rows.push(ui('纽约时间 ') + ny.date + ' ' + ny.clock + ':' + ny.second,
+  'O ' + bar.open + '  H ' + bar.high + '  L ' + bar.low + '  C ' + bar.close);
+ for (const event of events) {
+  rows.push(ui('PA 观察 / 确认 · ') + event.family + ' · ' + event.status + ' · ' + (event.direction || ui('未标方向')),
+   ui('可知时刻 ') + visibleAt(event) + ui(' · 确认 ') + (event.confirmed_at || ui('尚无确认时刻')),
+   ui('既有判断 · ') + label(eventInterpretation(event) ?? ui('未提供')),
+   ui('质量 · ') + label(event.data_quality ?? ui('事件未标质量')) + ui(' · 研究观察'));
+  if (event.anchors) rows.push(ui('原始锚点（不代表当时已知） · ') + label(event.anchors));
+ }
+ return rows.join('\n');
+}
+function bindChartHint(element, text) {
+ element.setAttribute('tabindex', '0');
+ element.setAttribute('role', 'img');
+ element.setAttribute('aria-label', text);
+ const show = () => { $('chart-tooltip').textContent = text; };
+ for (const event of ['mouseenter', 'focus', 'click']) element.addEventListener(event, show);
+ element.addEventListener('keydown', event => {
+  if (event.key === 'Enter' || event.key === ' ') {
+   event.preventDefault();
+   show();
+  }
+  if (event.key === 'Escape') $('chart-tooltip').textContent = ui('已关闭提示；可继续 Tab 切换。');
+ });
+ element.append(svgNode('title', {}, text));
+}
+function priceScale(bars, height, levels = []) {
+ const low = Math.min(...bars.map(bar => bar.low), ...levels), high = Math.max(...bars.map(bar => bar.high), ...levels);
+ const padding = Math.max(Number.MIN_VALUE, (high - low || high * .01) * .09);
+ const min = Math.max(0, low - padding), max = Math.min(Number.MAX_VALUE, high + padding);
+ const intervals = Math.max(1, Math.floor(height / 52));
+ const roughStep = Math.max(Number.MIN_VALUE, (max - min) / intervals);
+ const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+ const factor = [1, 2, 2.5, 5, 10].find(size => size * magnitude >= roughStep) ?? 10;
+ const step = factor * magnitude;
+ const ticks = [];
+ const start = Math.ceil(min / step);
+ for (let i = 0; i <= intervals; i++) {
+  const value = (start + i) * step;
+  if (value >= min && value <= max && ticks.at(-1) !== value) ticks.push(value);
+ }
+ if (!ticks.length) ticks.push(low, ...(high === low ? [] : [high]));
+ const stepDecimals = Math.ceil(-Math.log10(step)) + (factor === 2.5 ? 1 : 0);
+ const digits = Math.max(2, stepDecimals);
+ const format = value => {
+  if (!Number.isFinite(stepDecimals)) return String(value);
+  if (digits <= 12 && value < 1e21) return value.toFixed(digits);
+  const exponentDigits = Math.min(16, Math.max(2, Math.floor(Math.log10(value)) + stepDecimals));
+  return value.toExponential(exponentDigits);
+ };
+ return {min, max, ticks, format};
+}
+function renderChart(bars, stream, visibleEvents = [], workspace = null) {
+ chartData = {bars, stream, visibleEvents, workspace};
+ const chart = $('chart');
+ const active = document.activeElement;
+ const barFocus = active?.getAttribute('data-bar-time');
+ const markerFocus = active?.getAttribute('data-observed-at');
+ let focusTarget;
+ chart.replaceChildren();
+ $('chart-empty').hidden = !!bars.length;
+ $('chart-empty').textContent = ui('当前窗口没有可用 K 线');
+ $('chart-tooltip').textContent = bars.length
+  ? ui('悬停、点按或用 Tab 聚焦 K 线 / PA 标记，查看精确数值与证据。')
+  : ui('事件定位需要窗口内的已收盘 K 线。');
+ if (!bars.length) {
+  $('range').textContent = '';
+  return;
+ }
+ const width = chart.clientWidth || 1000, height = chart.clientHeight || 380;
+ chart.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+ const lows = bars.map(bar => bar.low), highs = bars.map(bar => bar.high);
+ const visibleLevels = (workspace?.levels || []).filter(level =>
+  level.price >= Math.min(...lows) * .85 && level.price <= Math.max(...highs) * 1.15);
+ const scale = priceScale(bars, height, visibleLevels.map(level => Number(level.price)));
+ const prices = scale.ticks.map(scale.format);
+ const left = workspace ? 15 : 12, top = 22, bottom = height - (workspace ? 47 : 30);
+ const expandedGuides = workspace && width >= 600 && visibleLevels.length > 0;
+ const right = width - Math.max(expandedGuides ? 120 : 56, 16 + Math.max(0, ...prices.map(text => text.length)) * 6.7);
+ const y = value => top + (scale.max - value) / (scale.max - scale.min) * (bottom - top);
+ const step = (right - left) / bars.length;
+ const x = i => left + (i + .5) * step;
+ const candleWidth = Math.max(1, Math.min(13, step * .67));
+ const axis = (x1, y1, x2, y2, type) => chart.append(svgNode('line', {x1, y1, x2, y2, class:type}));
+ scale.ticks.forEach((value, i) => {
+  const line = y(value);
+  axis(left, line, right, line, 'chart-grid');
+  chart.append(svgNode('text', {class:'price-tick', 'data-price':value, x:right + 8, y:line + 4}, prices[i]));
+ });
+ axis(right, top, right, bottom, 'chart-axis');
+ axis(left, bottom, right, bottom, 'chart-axis');
+
+ const timeframe = stream?.timeframe;
+ const tickCount = Math.min(bars.length, Math.max(1, Math.floor((right - left) / 86)));
+ const indices = new Set();
+ for (let i = 0; i < tickCount; i++) {
+  indices.add(Math.round((i + .5) * bars.length / tickCount - .5));
+ }
+ for (const i of indices) {
+  const time = barTime(bars[i].time, timeframe);
+  const text = timeframe === 'D' ? time.date.slice(5) : workspace ? time.clock : time.date.slice(5) + ' ' + time.clock;
+  axis(x(i), top, x(i), bottom, 'chart-grid');
+  chart.append(svgNode('text', {class:'time-tick', 'data-time':bars[i].time, x:x(i), y:bottom + 19, 'text-anchor':'middle'}, text));
+ }
+
+ // Each marker uses the observation timestamp. Anchor timestamps are evidence only.
+ const eventMap = new Map(), markers = [], focusedAt = instant(workspace?.focusedAt || focusEvent?.observed_at);
+ for (const event of visibleEvents) {
+  const stamp = instant(event.observed_at);
+  if (stamp === null) continue;
+  if (!eventMap.has(stamp)) eventMap.set(stamp, []);
+  const events = eventMap.get(stamp);
+  if (!events.some(item => item.id === event.id)) events.push(event);
+ }
+ const volumeMax = workspace ? Math.max(1, ...bars.map(bar => bar.volume || 0)) : 1;
+ const hits = [];
+ const crosshair = workspace ? svgNode('g', {class:'chart-crosshair', visibility:'hidden'}) : null;
+ const crossX = crosshair && svgNode('line', {y1:top, y2:bottom});
+ const crossY = crosshair && svgNode('line', {x1:left, x2:right});
+ if (crosshair) crosshair.append(crossX, crossY);
+ bars.forEach((bar, i) => {
+  const position = x(i), side = Number(bar.close) >= Number(bar.open) ? 'candle-up' : 'candle-down';
+  const stamp = instant(bar.time), events = eventMap.get(stamp) || [];
+  if (workspace && (bar.volume || 0) > 0) {
+   const barHeight = bar.volume / volumeMax * 32;
+   chart.append(svgNode('rect', {class:'workbench-volume ' + side, x:position - candleWidth / 2,
+    y:bottom - barHeight, height:barHeight, width:candleWidth}));
+  }
+  chart.append(svgNode('line', {class:'candle-wick ' + side, x1:position, x2:position, y1:y(bar.high), y2:y(bar.low)}));
+  chart.append(svgNode('rect', {
+   class:'candle-body ' + side, x:position - candleWidth / 2, y:Math.min(y(bar.open), y(bar.close)),
+   width:candleWidth, height:Math.max(1, Math.abs(y(bar.open) - y(bar.close))),
+   'data-bar-id':bar.id || ''
+  }));
+  const description = workspace ? workspace.barDescription(bar) : chartDescription(bar, stream, events);
+  const hit = svgNode('rect', {
+   class:'bar-hit-target', x:left + i * step, y:top, width:step, height:bottom-top,
+   fill:'transparent', 'pointer-events':'all', 'data-bar-time':bar.time, 'data-bar-id':bar.id || ''
+  });
+  bindChartHint(hit, description);
+  hits.push(hit);
+  if (workspace) {
+   hit.setAttribute('tabindex', i === bars.length - 1 || barFocus === bar.time ? '0' : '-1');
+   const inspect = () => {
+    crossX.setAttribute('x1', position);
+    crossX.setAttribute('x2', position);
+    crossY.setAttribute('y1', y(bar.close));
+    crossY.setAttribute('y2', y(bar.close));
+    crosshair.setAttribute('visibility', 'visible');
+   };
+   hit.addEventListener('mouseenter', inspect);
+   hit.addEventListener('mouseleave', () => crosshair.setAttribute('visibility', 'hidden'));
+   hit.addEventListener('focus', inspect);
+   hit.addEventListener('blur', () => crosshair.setAttribute('visibility', 'hidden'));
+   hit.addEventListener('click', () => workspace.onBar(bar));
+   hit.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') workspace.onBar(bar);
+    const neighbor = hits[i + (event.key === 'ArrowLeft' ? -1 : 1)];
+    if (neighbor && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+     event.preventDefault();
+     neighbor.focus({preventScroll:true});
+    }
+   });
+  }
+  chart.append(hit);
+  if (barFocus === bar.time) focusTarget = hit;
+  if (events.length) {
+   const mark = svgNode('circle', {
+    class:'pa-event-marker', cx:position, cy:12, r:Math.max(1.3, Math.min(4, step * .46)),
+    'data-observed-at':bar.time
+   });
+   bindChartHint(mark, description);
+   markers.push(mark);
+   if (markerFocus === bar.time) focusTarget = mark;
+  }
+  if (workspace) {
+   const evidence = workspace.markers.get(bar.id);
+   if (evidence) {
+    const mark = svgNode('circle', {class:'workbench-evidence-marker', cx:position,
+     cy:Math.max(top + 4, y(bar.high) - 8), r:4.5, 'data-evidence-id':evidence.id,
+     'data-observed-at':bar.time});
+    bindChartHint(mark, workspace.barDescription(bar));
+    mark.setAttribute('role', 'button');
+    mark.setAttribute('aria-label', workspace.markerTitle(evidence));
+    mark.addEventListener('click', () => workspace.onEvidence(evidence));
+    mark.addEventListener('keydown', event => {
+     if (event.key === 'Enter' || event.key === ' ') workspace.onEvidence(evidence);
+    });
+    markers.push(mark);
+    if (markerFocus === bar.time) focusTarget = mark;
+   }
+  }
+  if (focusedAt !== null && stamp === focusedAt) {
+   axis(position, top, position, bottom, 'focus-line');
+   if (workspace) chart.append(svgNode('circle', {class:'workbench-focus-point',
+    cx:position, cy:y(bar.close), r:4.5}));
+  }
+ });
+ if (workspace) {
+  const guides = [...visibleLevels, {kind:'current', price:bars.at(-1).close, label:''}]
+   .filter(level => Number.isFinite(Number(level.price)))
+   .sort((a, b) => b.price - a.price);
+  let labelY = top - 14;
+  for (const [index, guide] of guides.entries()) {
+   const lineY = y(guide.price);
+   labelY = Math.max(labelY + 17, Math.min(lineY, bottom - (guides.length - index - 1) * 17));
+   const group = svgNode('g', {class:'workbench-guide', 'data-level-kind':guide.kind,
+    'data-price':guide.price, 'aria-label':guide.label + ' ' + displayNumber(guide.price)});
+   group.append(svgNode('line', {x1:left, y1:lineY, x2:right, y2:lineY}));
+   const measure = value => [...value].reduce((total, char) => total + (char.codePointAt(0) > 127 ? 10 : 6), 0);
+   const amount = displayNumber(guide.price), detail = guide.label + ' ' + amount;
+   const text = expandedGuides && guide.label && measure(detail) <= 100 ? detail : amount;
+   const chipWidth = Math.max(43, measure(text) + 10);
+   if (labelY !== lineY) group.append(svgNode('line', {class:'guide-connector', x1:right, y1:lineY,
+    x2:right + 5, y2:labelY}));
+   group.append(svgNode('rect', {x:right + 5, y:labelY - 8, width:chipWidth, height:16, rx:3}));
+   group.append(svgNode('text', {x:right + 10, y:labelY + 3.5}, text));
+   chart.append(group);
+  }
+  chart.append(crosshair);
+ }
+ chart.append(...markers);
+ focusTarget?.focus({preventScroll:true});
+ const start = barTime(bars[0].time, timeframe), end = barTime(bars.at(-1).time, timeframe);
+ const rangeTime = time => time.date + (timeframe === 'D' ? '' : ' ' + time.clock);
+ if (workspace) {
+  const shortTime = value => value.date.slice(5) + (timeframe === 'D' ? '' : ' ' + value.clock);
+  $('range').textContent = shortTime(start) + ' → ' + shortTime(end) + ' ET · ' + bars.length + ui(' 根');
+  $('chart-tooltip').textContent = workspace.barDescription(bars.find(bar => bar.time === workspace.focusedAt) || bars.at(-1));
+ } else {
+  $('range').textContent = rangeTime(start) + ' → ' + rangeTime(end) + ' · ' + bars.length + ui(' 根 · 按收盘顺序等距');
+ }
+}
+if (typeof ResizeObserver !== 'undefined') {
+ new ResizeObserver(() => {
+  if (chartData) renderChart(chartData.bars, chartData.stream, chartData.visibleEvents, chartData.workspace);
+ }).observe($('chart'));
+}
+
+const nativeMetrics = [
+ ['ema20', 'EMA20', ui('指数均线')], ['vwap', 'VWAP', ui('量加权均价')],
+ ['atr14', 'ATR14', ui('波动幅度')], ['rsi14', 'RSI14', ui('相对强弱')],
+ ['pivot_points', 'Pivot', ui('枢轴点')], ['macd', 'MACD', ui('柱值')]
+];
+function nativeMessage(message, evidence, warning = false) {
+ $('native-context').replaceChildren(node('p', message, 'empty-note' + (warning ? ' warning' : '')));
+ $('native-context-evidence').textContent = evidence;
+}
+function renderNativeContext(stream) {
+ if (nativeStale || historicalFocus()) {
+  nativeMessage(nativeStale ? ui('已断开 · 原生语境不可用') : ui('历史时刻未记录原生解读，禁止后来快照回填。'),
+   ui('当前快照证据已隐藏，不能当作该时刻已知信息。'), nativeStale);
+  return;
+ }
+ const context = stream?.native_interpretation;
+ if (!context) {
+  nativeMessage(ui('等待当前周期的原生指标。'), ui('尚无匹配证据'));
+  return;
+ }
+ const grid = node('dl', undefined, 'metric-grid');
+ for (const [key, title, caption] of nativeMetrics) {
+  const item = context[key];
+  if (!item) continue;
+  const metric = node('div', undefined, 'metric'), term = node('dt');
+  term.append(node('span', title), node('span', caption));
+  metric.append(term);
+  const available = item.status === 'AVAILABLE_SOURCE_UNKNOWN';
+  const primaryField = key === 'macd' ? 'histogram' : 'pivot';
+  const primary = item.value ?? item.values?.[primaryField];
+  metric.append(node('dd', available ? displayNumber(primary) : '—', 'metric-value'));
+  if (available) {
+   const detail = node('dd', undefined, 'metric-note');
+   const relation = {above:ui('收盘高于'), below:ui('收盘低于'), equal:ui('收盘相等')}[item.relation];
+   if (relation) {
+    detail.append(node('span', relation));
+    if (item.distance != null) detail.append(node('b', ' ' + displayNumber(Math.abs(Number(item.distance))), 'numbers'));
+    if (item.atr_multiple != null) detail.append(node('span', ' · ' + displayNumber(item.atr_multiple) + ' ATR', 'numbers'));
+   }
+   const fields = {macd:ui('线'), signal:ui('信号'), histogram:ui('柱'), pivot:ui('枢轴')};
+   const values = Object.entries(item.values || {}).filter(([field]) => field !== primaryField)
+    .map(([field, value]) => translated(field, fields) + ' ' + displayNumber(value));
+   if (item.histogram_delta != null) values.push(ui('柱变动 ') + displayNumber(item.histogram_delta));
+   if (values.length) detail.append(node(relation ? 'div' : 'span', values.join(' · '), 'numbers'));
+   if (key === 'rsi14') detail.append(node('span', ui('仅描述相对强弱')));
+   metric.append(detail);
+  } else metric.append(node('dd', ui(item.reason ?? context.reason ?? '缺少匹配原生值'), 'metric-note warning'));
+  grid.append(metric);
+ }
+ const section = $('native-context');
+ section.replaceChildren();
+ if (context.reason) section.append(node('p', ui(context.reason), 'empty-note warning'));
+ if (grid.children.length) section.append(grid);
+ else if (!context.reason) section.append(node('p', ui('当前快照无匹配原生指标。'), 'empty-note'));
+ $('native-context-evidence').textContent = label(context);
+}
+function renderNative(stream){
+ const container=$('native-indicators');container.replaceChildren();
+ if(nativeStale){$('native-notice').textContent=ui('已断开 · 原生指标属于上次快照，现已隐藏；刷新成功后再显示。');return}
+ if(historicalFocus()){$('native-notice').textContent=ui('历史定位隐藏原生快照：当前供应商查询不是该事件当时的依据。');return}
+ if (replayMode()) {
+  $('native-notice').textContent = ui('历史原生查询明细未重建。留存决策包内如有当时快照，可展开决策证据查看。');
+  return;
+ }
+ const native=snapshot.native_indicators||{},items=(native.items||[]).filter(r=>!stream||r.symbol===stream.symbol);
+ $('native-notice').textContent=ui('最新返回不等于实时或充分暖机；输入质量 / 暖机未知。与本地指标分离，负 direction 仅原值不推断方向。显示 ')+items.length+ui(' 项 / 全局 ')+(native.slot_count||0)+ui(' 配置')+(native.truncated?ui('；快照已截断'):'')+ui('。');
+ if(!items.length){container.append(node('p',ui('当前标的未取得原生快照；供应商指标未请求或尚未返回。')));return}
+ const table=node('table'),head=node('thead'),hr=node('tr');
+ for(const title of [ui('标的 / 类型 / 周期'),ui('状态 / 有效时点 / 接收'),ui('参数 / 多列值')])hr.append(node('th',title));
+ head.append(hr);table.append(head);const body=node('tbody');
+ for(const r of items){
+  const tr=node('tr');tr.append(node('td',r.symbol+' / '+r.indicator_type+' / '+r.requested.interval));
+  const status=node('td');status.append(node('strong',r.status),node('div',ui('有效时点: ')+(r.latest?.time??ui('无可用值'))),node('div',ui('按有效时点年龄: ')+(r.latest?.time?Math.round((Date.now()-Date.parse(r.latest.time))/1000)+'s':ui('未知'))),node('div',ui('接收: ')+r.received_at),node('div','quality: '+r.source_quality+' · warmup: '+r.warmup));tr.append(status);
+  const detail=node('td');detail.append(node('div',ui('请求参数: ')+JSON.stringify(r.requested.parameters)),node('div',ui('返回参数: ')+JSON.stringify(r.returned_params)),node('pre',r.latest?.values??ui('无当前可用值')));
+  showDetails(detail,ui('查询窗口 / 来源 / 质量 / 多输出明细'), {requested:r.requested,quality:r.quality,source:r.source,cutoff:r.cutoff,query_id:r.query_id,received_at:r.received_at,after_bar_seq:r.after_bar_seq,points:r.points,point_count:r.point_count,points_truncated:r.points_truncated,error:r.error});tr.append(detail);body.append(tr);
+ }
+ table.append(body);container.append(table);
+}
+function renderHero(stream, bars) {
+ const bar = bars.at(-1), timeframe = period(stream), status = $('status');
+ const time = bar ? barTime(bar.time, stream?.timeframe) : null;
+ $('hero-symbol').textContent = stream?.symbol || ui('价格行为观察台');
+ $('hero-context').textContent = timeframe;
+ $('hero-quote').hidden = !stream;
+ $('hero-close-label').textContent = focusEvent || replayMode() ? ui('截点前收盘') : ui('最近收盘');
+ const replayProvenance = {synthetic:ui('合成 K 线'), observed:ui('K 线按实际接收可见'),
+  historical_reconstruction:ui('历史 K 线按收盘重建'), mixed:ui('K 线包含实际接收与历史重建')};
+ $('hero-scope').textContent = replayMode()
+  ? ui('历史回放 · ') + (replayProvenance[stream?.bar_visibility] || ui('K 线来源未知'))
+  : ui('研究观察 · 未验证实时报价');
+ $('hero-close').textContent = displayNumber(bar?.close);
+ $('hero-close').setAttribute('title', bar ? String(bar.close) : '');
+ const clock = time?.fractional ? time.clock + ':' + time.second : time?.clock;
+ $('hero-time').textContent = !time ? '' : time.date + (time.dateOnly ? ui(' · 交易日') : ' ' + clock + ' ET');
+ $('hero-time').setAttribute('datetime', bar?.time || '');
+ $('chart-period').textContent = [timeframe, ui('纽约时间')].filter(Boolean).join(' · ');
+
+ const fallback = stream ? 'UNKNOWN_READINESS' : 'WAITING_FOR_DATA';
+ const readiness = stream ? stream.readiness || fallback : snapshot?.readiness || fallback;
+ const current = [...new Set([stream?.freshness, readiness].filter(Boolean))];
+ const warning = current.some(value => !['RECENT', 'READY_FOR_RESEARCH', 'HISTORICAL', 'WAITING_FOR_DATA'].includes(value));
+ const states = current.map(value => translated(value, statuses));
+ status.setAttribute('data-tone', nativeStale || (!focusEvent && warning) ? 'warning' : 'normal');
+ status.setAttribute('title', nativeStale ? 'DISCONNECTED' : focusEvent ? '' : current.join(' · '));
+ status.textContent = nativeStale ? ui('已断开 · 保留上次快照') : focusEvent ? ui('历史定位') : states.join(' · ');
+ if (nativeStale && !snapshot) status.textContent = ui('已断开 · 暂无快照');
+
+ const quality = stream?.data_quality ?? snapshot?.data_quality;
+ const hasQuarantine = !historicalFocus() && (quality?.quarantined_count || readiness === 'DATA_REVIEW_REQUIRED' ||
+  quality?.status === 'DATA_REVIEW_REQUIRED');
+ $('quality-warning').hidden = !hasQuarantine;
+ $('quality-warning').textContent = hasQuarantine
+  ? (focusEvent ? ui('快照数据提示 · ') : '') + ui('存在隔离修订或迟到数据 · 结构基于首次接收版 K 线，须另库复核。') : '';
+ const metadata = [stream?.source ? ui('来源 ') + stream.source : ''];
+ if (!focusEvent && stream) {
+  if (stream.bar_count != null) metadata.push(ui('累计 ') + stream.bar_count + ui(' 根'));
+  if (bar) metadata.push(ui('收盘 ') + bar.time);
+  if (stream.age_seconds != null) metadata.push(ui('快照时距收盘 ') + stream.age_seconds + ui(' 秒'));
+  if (stream.quote_telemetry) {
+   const qt = stream.quote_telemetry;
+   metadata.push(ui('报价 ') + displayNumber(qt.bid) + ' / ' + displayNumber(qt.ask) + ui(' · 点差 ') + displayNumber(qt.spread_bps, 1) + ' bps');
+  }
+  if (stream.transport_rtt_ms != null) metadata.push(ui('传输 ') + displayNumber(stream.transport_rtt_ms, 1) + ' ms');
+ }
+ $('meta').textContent = metadata.filter(Boolean).join(' · ');
+}
+function briefMetric(title, caption, value, note, warning = false) {
+ const card = node('div', undefined, 'metric'), term = node('dt');
+ term.append(node('span', title), node('span', caption));
+ card.append(term, node('dd', value, 'metric-value'));
+ if (note) card.append(node('dd', note, 'metric-note' + (warning ? ' warning' : '')));
+ return card;
+}
+function briefListCard(title, items, emptyText) {
+ const card = node('section', undefined, 'copilot-card');
+ card.append(node('h3', title));
+ if (!items || !items.length) {
+  card.append(node('p', emptyText, 'empty-note small'));
+  return card;
+ }
+ const list = node('ul', undefined, 'copilot-list');
+ for (const item of items) list.append(node('li', item));
+ card.append(list);
+ return card;
+}
+const decisionActions = {
+ wait:ui('等待'), hold:ui('持有'), watch_breakout:ui('观察突破'), watch_retest:ui('观察回测'), conditional_long:ui('条件性多头研判'),
+ review_stop:ui('复核止损'), review_take_profit:ui('复核止盈'), review_exit:ui('复核离场'),
+ insufficient_evidence:ui('证据不足')
+};
+const decisionReasons = {
+ no_eligible_long_setup:ui('当前没有满足条件的多头结构'),
+ outside_regular_session:ui('截点位于 XNYS 常规时段之外'),
+ different_trading_day:ui('本场尚无收盘 K 线'),
+ overdue_closed_bar:ui('预期收盘 K 线尚未到达'),
+ no_visible_closed_bars:ui('截点前没有可用的收盘 K 线'),
+ stream_not_frozen_at_cutoff:ui('缺少截点当时的冻结行情'),
+ position_fields_required:ui('仓位预设缺少成本、止损或目标'),
+ position_geometry_invalid:ui('目标价须高于成本及止损'),
+ closed_price_at_or_below_protective_stop:ui('收盘已触及或跌破原始止损'),
+ closed_price_at_or_above_target:ui('收盘已触及或超过计划目标'),
+ closed_price_within_position_plan:ui('收盘仍在原始止损和目标之间'),
+ rule_watch_breakout:ui('候选结构满足观察条件，等待收盘突破'),
+ rule_watch_retest:ui('结构已确认，等待有效回测'),
+ rule_conditional_long:ui('已确认的多头结构满足当前收盘条件'),
+ closed_price_at_or_below_setup_stop:ui('收盘已触及或跌破剧本止损'),
+ closed_price_at_or_above_setup_target:ui('收盘已到达剧本目标'),
+ path_blocked:ui('通往目标的路径存在阻挡价位'),
+ counter_higher_timeframe:ui('与高周期方向冲突'),
+ insufficient_reward_to_risk:ui('当前剩余盈亏比不足'),
+ spread_exceeds_target_budget:ui('当前点差超过剩余目标空间的成本预算'),
+ rule_context_limits_entry:ui('当前价位或市场语境尚未满足入场条件'),
+ invalid_geometry:ui('剧本价位关系无效')
+};
+const jevUnavailable = {
+ jev_disabled:ui('模型调用未开启'), jev_not_configured:ui('模型服务未配置'),
+ no_cached_model_decision:ui('截点没有留存的模型判断'),
+ no_model_response_at_cutoff:ui('模型在截点前尚未返回'),
+ worker_queue_full:ui('模型队列已满'), worker_interrupted:ui('先前模型调用中断')
+};
+const visibilityModes = {
+ observed:ui('实际接收'), public_time_simulated:ui('按公开时间模拟'),
+ synthetic:ui('合成样例'), historical_reconstruction:ui('历史 K 线重建'),
+ mixed:ui('实际接收与历史重建'), unavailable:ui('来源未知')
+};
+function et(value) {
+ if (!value) return ui('未知');
+ const time = nyTime(value);
+ return time ? time.date + ' ' + time.clock + ':' + time.second + ' ET' : ui('未知');
+}
+function evidenceTime(item) {
+ return (item?.source || ui('来源未知')) + ' · ' + (translated(item?.mode, visibilityModes) || ui('可见性未知')) +
+  ui(' · 事件 ') + et(item?.event_at) +
+  (item?.assumed_visible_at ? ui(' · 模拟可见 ') + et(item.assumed_visible_at) + ui(' · 导入 ') : ui(' · 实际接收 ')) +
+  et(item?.received_at);
+}
+function decisionParams(stream, extra = {}) {
+ const params = new URLSearchParams({
+  symbol:stream.symbol, timeframe:stream.timeframe, source:stream.source,
+  position:$('decision-position').value || 'flat', ...extra
+ });
+ const cutoff = replayCutoff || snapshot?.as_of;
+ if (replayMode() && cutoff) params.set('as_of', cutoff);
+ return params;
+}
+function requestOptions() {
+ return {headers:{Authorization:'Bearer ' + $('token').value}, cache:'no-store'};
+}
+function resetDecision() {
+ decisionEpoch++;
+ decision = null;
+ decisionError = '';
+ depth = null;
+ clearRenderTiming();
+}
+function clearRenderTiming() {
+ $('copilot-body').removeAttribute?.('data-browser-render-ms');
+ $('copilot-body').removeAttribute?.('data-receipt-to-render-ms');
+ $('copilot-body').removeAttribute?.('data-model-to-render-ms');
+}
+function renderDepth() {
+ const out = $('decision-depth');
+ if (!out) return;
+ out.textContent = !depth || (!Object.hasOwn(depth, 'data') && !depth.error) ? ui('正在读取冻结的完整盘口…') :
+  depth.error || (depth.data ? label(depth.data) : ui('未记录此决策包的完整盘口。'));
+}
+async function openDepth(packet) {
+ if (depth?.packetId === packet.packet_id) return;
+ const epoch = decisionEpoch;
+ depth = {packetId:packet.packet_id};
+ $('decision-depth').textContent = ui('正在读取冻结的完整盘口…');
+ try {
+  const response = await fetch('/decision?' + decisionParams(activeStream(), {depth:packet.packet_id}), requestOptions());
+  if (!response.ok) throw new Error(ui('完整盘口读取失败 · HTTP ') + response.status);
+  const result = await response.json();
+  if (result.packet_id !== packet.packet_id) throw new Error(ui('完整盘口与当前决策包不匹配'));
+  if (epoch !== decisionEpoch || decision?.packet?.packet_id !== packet.packet_id) return;
+  depth = {packetId:packet.packet_id, data:result.depth, error:null};
+ } catch (error) {
+  if (epoch !== decisionEpoch || decision?.packet?.packet_id !== packet.packet_id) return;
+  depth = {packetId:packet.packet_id, error:error.message};
+ }
+ renderDepth();
+}
+function decisionPrices(levels, position = false) {
+ return [[position ? ui('成本') : ui('触发'), levels.trigger], [position ? ui('原始止损') : ui('止损'), levels.stop], [ui('目标'), levels.target]]
+  .filter(([, value]) => value != null).map(([field, value]) => field + ' ' + displayNumber(value)).join(' · ');
+}
+function visibleJev(packet, model) {
+ const selection = model?.selection;
+ if (['live','cached'].includes(model?.status) && selection?.packet_id === packet.packet_id &&
+     packet.allowed_actions?.includes(selection.action)) {
+  const status = model.status === 'live' ? ui('实时') : model.recomputed_at ? ui('历史重算') : ui('历史留存');
+  const setup = packet.pa?.setups?.find(item => item.id === selection.setup_id);
+  const exactSetup = setup && packet.action_setups?.[selection.action]?.includes(setup.id) &&
+   selection.invalidation_id === 'invalidation:' + setup.id;
+  const position = packet.position, positionBound = selection.invalidation_id === 'invalidation:position';
+  const action = translated(selection.action, decisionActions);
+  if (selection.setup_id && !exactSetup) return {status:ui('不可用，采用规则')};
+  const prices = exactSetup && setup.scenario_levels ? decisionPrices(setup.scenario_levels) :
+   positionBound ? decisionPrices({trigger:position.entry, stop:position.protective_stop, target:position.target}, true) : '';
+  return {status:status + ' · ' + action, prices};
+ }
+ if (model?.status === 'pending') return {status:ui('等待返回，采用规则')};
+ const reason = jevUnavailable[model?.reason];
+ return {status:ui('不可用，采用规则') + (reason ? ui('（') + reason + ui('）') : '')};
+}
+function renderLiveStatus(out, status) {
+ const availability = {available:ui('可用'), expired:ui('已过期'), unavailable:ui('不可用')};
+ const connection = {live:ui('已连接'), disconnected:ui('已断开'), unavailable:ui('不可用'),
+  disabled:ui('未开启'), connecting:ui('连接中'), stopped:ui('已停止')};
+ const market = {success:ui('已响应'), empty:ui('无数据'), error:ui('已断开')};
+ out.textContent = [ui('当前来源'), status.quote && ui('报价 ') + availability[status.quote.status],
+  status.level2 && ui('盘口 ') + availability[status.level2.status], ui('新闻 ') + (connection[status.news_connection] || ui('未知')),
+  ui('行情连接 ') + (market[status.market_transport] || ui('未知')), ui('检查于 ') + et(status.as_of)].filter(Boolean).join(' · ');
+ out.setAttribute('title', [[ui('报价'), status.quote], [ui('盘口'), status.level2]].filter(([, item]) => item?.received_at)
+  .map(([name, item]) => name + ui(' 最近接收 ') + et(item.received_at)).join(' · '));
+}
+function renderPacketBrief() {
+ const packet = decision.packet, fallback = packet.fallback, pos = packet.position, model = decision.jev;
+ const live = decision.live_status, stale = live?.decision === 'stale';
+ const body = $('copilot-body'), details = $('decision-evidence'), expanded = details?.open === true;
+ const restoreEvidenceFocus = details?.firstElementChild === document.activeElement;
+ const action = translated(fallback.action, decisionActions);
+ const setup = packet.pa?.setups?.find(item => item.id === fallback.setup_id);
+ const close = packet.technicals?.last_closed_at;
+ const quotes = packet.quote?.status === 'available' && (!live || live.quote?.matches_packet) ?
+  ui(' · 点差 ') + displayNumber(packet.quote.spread_bps, 1) + ' bps' : '';
+ const prices = decisionPrices({trigger:fallback.trigger, stop:fallback.protective_stop, target:fallback.target}, pos.side === 'long');
+ const reason = [decisionReasons[fallback.reason] || ui('等待符合当前规则的可核验证据'),
+  setup && (translated(setup.family, families) || ui('结构'))].filter(Boolean).join(' · ');
+ const jev = visibleJev(packet, model);
+ const news = packet.news?.items || [];
+ $('copilot-stance').textContent = stale ? ui('等待更新') : action;
+ $('copilot-stance').setAttribute('data-tone', stale ? 'warning' : fallback.action === 'hold' ? 'ok' : 'normal');
+ $('copilot-env').textContent = packet.mode === 'live' && !replayMode() ? (stale ? ui('冻结记录已过期') : ui('实时记录')) :
+  decision.recomputed_at ? ui('历史重建') : ui('历史留存');
+ $('copilot-env').setAttribute('data-tone', 'normal');
+
+ const state = node('p', ui('状态 · ') + (stale ? ui('冻结规则 ') : ui('规则 ')) + action + ' · Jev ' + jev.status + ' · ' +
+  (pos.side === 'long' ? ui('示例多仓') : ui('空仓')) + ui(' · 决策截至 ') + et(packet.as_of) + (close ? ui(' · 收盘 ') + et(close) : ''));
+ const why = node('p', ui('依据 · ') + reason + quotes);
+ const condition = fallback.reason === 'spread_exceeds_target_budget' ? ui(' · 重新核对点差与目标空间') : '';
+ const change = node('p', ui('改变判断 · 规则 ') + (prices || ui('等待下一根收盘或新的结构证据')) + condition +
+  (jev.prices ? ' ｜ Jev ' + jev.prices : ''));
+ for (const [el,id] of [[state,'decision-state'],[why,'decision-reason'],[change,'decision-change']]) el.id = id;
+ const headline = node('p', news.length ? ui('消息 · ') + ui(news[0].headline) : ui('截点前无相关消息'), 'small');
+ headline.id = 'decision-news';
+ const detail = node('details');
+ detail.id = 'decision-evidence';
+ detail.append(node('summary', ui('展开冻结决策证据与盘口')));
+ const technicals = packet.technicals || {};
+ const frozen = node('div');
+ frozen.append(node('p', 'Jev · ' + (model?.status || 'unavailable') +
+  (model?.reason ? ' · ' + model.reason : '') +
+  (model?.selection?.action ? ' · ' + translated(model.selection.action, decisionActions) : '')));
+ frozen.append(node('p', ui('K 线 · ') + (technicals.bars_source || packet.instrument.source) +
+  ' · ' + translated(technicals.visibility, visibilityModes) + ui(' · 收盘 ') + et(close) +
+  ui(' · 实际接收 ') + et(technicals.received_at)));
+ for (const [name, item] of [[ui('报价'),packet.quote],[ui('盘口'),packet.level2]]) {
+  frozen.append(node('p', name + ' · ' + (item?.id ? evidenceTime(item) + ' · ' : '') +
+   (item?.reason || item?.status || ui('未记录'))));
+ }
+ for (const item of news) {
+  frozen.append(node('p', item.headline), node('p', evidenceTime(item), 'small'));
+ }
+ const provenance = {packet_id:packet.packet_id, rule_identity:packet.rule_identity, position:pos,
+  rule:fallback, setups:packet.pa?.setups, quote:packet.quote, level2:packet.level2, native:technicals.native,
+  coverage:packet.quality?.missing, news_versions:news, jev:model, recomputed_at:decision.recomputed_at};
+ frozen.append(node('pre', provenance));
+ const full = node('pre', ui('展开后读取完整盘口。'));
+ full.id = 'decision-depth';
+ detail.append(frozen, full);
+ detail.open = expanded;
+ detail.addEventListener('toggle', () => {
+  if (detail.open && detail.isConnected && decision?.packet?.packet_id === packet.packet_id) openDepth(packet);
+ });
+ body.replaceChildren(state, why, change, headline, detail);
+ if (live) {
+  const status = node('p', undefined, 'small');
+  status.id = 'decision-live-status';
+  renderLiveStatus(status, live);
+  state.after(status);
+ }
+ if (depth?.packetId === packet.packet_id) renderDepth();
+ if (detail.open && depth?.packetId !== packet.packet_id) openDepth(packet);
+ if (restoreEvidenceFocus) detail.firstElementChild.focus({preventScroll:true});
+}
+function renderDecisionBrief(stream) {
+ const stanceEl = $('copilot-stance'), envEl = $('copilot-env'), body = $('copilot-body');
+ if (nativeStale || historicalFocus()) {
+  stanceEl.textContent = nativeStale ? ui('已断开') : ui('历史定位');
+  stanceEl.setAttribute('data-tone', 'warning');
+  envEl.textContent = '';
+  envEl.setAttribute('data-tone', 'normal');
+  body.replaceChildren(node('p', nativeStale
+   ? ui('已断开 · 决策简报已暂停显示。')
+   : ui('历史定位隐藏最新决策简报：最新报价、高周期与 R:R 不能回填至历史时刻。'),
+   'empty-note' + (nativeStale ? ' warning' : '')));
+  return;
+ }
+ if (decision?.packet) {
+  renderPacketBrief();
+  return;
+ }
+ if (decisionError || decisionEnabled()) {
+  stanceEl.textContent = ui('等待决策包');
+  stanceEl.setAttribute('data-tone', decisionError ? 'warning' : 'normal');
+  envEl.textContent = '';
+  const role = $('decision-position').value === 'sample-long' ? ui('示例多仓') : ui('空仓');
+  const message = decision ? ui('暂无') + role + ui('决策包。') : ui('正在读取') + role + ui('的决策与证据。');
+  body.replaceChildren(node('p', decisionError || message, 'empty-note'));
+  if (decision?.live_status) {
+   const status = node('p', undefined, 'small');
+   status.id = 'decision-live-status';
+   renderLiveStatus(status, decision.live_status);
+   body.append(status);
+  }
+  return;
+ }
+ const brief = stream?.summary?.decision_brief;
+ if (!brief) {
+  stanceEl.textContent = ui('观察模式');
+  stanceEl.setAttribute('data-tone', 'normal');
+  envEl.textContent = '';
+  envEl.setAttribute('data-tone', 'normal');
+  body.replaceChildren(node('p', ui('当前行情流暂无决策简报。'), 'empty-note'));
+  return;
+ }
+ stanceEl.textContent = brief.stance || 'OBSERVATION_ONLY';
+ stanceEl.setAttribute('data-tone', brief.stance === 'WAIT_NO_EDGE' ? 'warning' : brief.stance === 'CANDIDATE_WATCH' ? 'ok' : 'normal');
+ envEl.textContent = brief.order_environment || '';
+ envEl.setAttribute('data-tone', brief.order_environment === 'AVOID_CHOP' ? 'warning' : 'normal');
+
+ const fragments = [];
+ const mc = brief.market_cycle_read || {}, htf = brief.htf_context;
+ const grid = node('dl', undefined, 'metric-grid');
+ const locText = mc.range_location_pct != null ? Math.round(Number(mc.range_location_pct) * 100) + '%' : '—';
+ const mcNotes = [
+  mc.phase && mc.phase !== mc.context ? 'phase ' + mc.phase : '',
+  ui('区间位置 ') + locText,
+  mc.volatility_regime ? ui('波动 ') + mc.volatility_regime : '',
+  mc.rvol_20 != null ? 'RVOL20 ' + displayNumber(mc.rvol_20) : '',
+  mc.overnight_gap_atr != null ? ui('隔夜缺口 ') + displayNumber(mc.overnight_gap_atr) + ' ATR' : ''
+ ].filter(Boolean).join(' · ');
+ grid.append(briefMetric(ui('市场周期'), mc.efficiency_20 != null ? 'eff ' + displayNumber(mc.efficiency_20) : ui('局部结构'), mc.context || 'warmup', mcNotes));
+
+ if (htf) {
+  const htfWarn = htf.alignment === 'COUNTER_HTF' || htf.htf_freshness === 'STALE' || htf.alignment === 'UNAVAILABLE';
+  const nearLevels = (htf.htf_levels_near_price || []).slice(0, 3)
+   .map(item => item.label + ' ' + displayNumber(item.price)).join(', ');
+  const htfNote = [htf.htf_timeframe ? htf.htf_timeframe + ' · ' + (htf.htf_context || '') : '',
+   htf.htf_ema20_relation ? 'HTF EMA20 ' + htf.htf_ema20_relation : '',
+   [htf.htf_freshness, htf.htf_readiness].filter(Boolean).join('/'),
+   nearLevels
+  ].filter(Boolean).join(' · ');
+  grid.append(briefMetric(ui('高周期一致性'), htf.htf_source || 'HTF', htf.alignment || 'UNAVAILABLE', htfNote, htfWarn));
+ } else {
+  grid.append(briefMetric(ui('高周期一致性'), 'HTF', ui('未连接'), ui('当前无更粗周期流可供对照')));
+ }
+
+ const qt = stream?.quote_telemetry;
+ if (qt || stream?.transport_rtt_ms != null) {
+  const qVal = qt ? displayNumber(qt.spread_bps, 1) + ' bps' : displayNumber(stream.transport_rtt_ms, 1) + ' ms';
+  const qNote = [qt ? 'Bid ' + displayNumber(qt.bid) + ' / Ask ' + displayNumber(qt.ask) : '',
+   stream?.transport_rtt_ms != null ? 'RTT ' + displayNumber(stream.transport_rtt_ms, 1) + ' ms' : ''
+  ].filter(Boolean).join(' · ');
+  grid.append(briefMetric(ui('报价点差与延迟'), ui('微结构证据'), qVal, qNote));
+ }
+ fragments.push(grid);
+
+ const setups = brief.setups_evaluated || [];
+ if (setups.length) {
+  const list = node('div', undefined, 'setup-list');
+  for (const s of setups) {
+   const card = node('div', undefined, 'setup-card');
+   const head = node('div', undefined, 'setup-head');
+   head.append(node('strong', translated(s.family, families) + ' · ' + translated(s.status, statuses) + ' · ' + translated(s.direction, statuses)));
+   if (s.htf_alignment && s.htf_alignment !== 'UNAVAILABLE') {
+    const hBadge = node('span', s.htf_alignment, 'badge');
+    hBadge.setAttribute('data-tone', s.htf_alignment === 'COUNTER_HTF' ? 'warning' : s.htf_alignment === 'ALIGNED' ? 'ok' : 'normal');
+    head.append(hBadge);
+   }
+   if (s.path_blocked) {
+    const bBadge = node('span', 'PATH BLOCKED', 'badge');
+    bBadge.setAttribute('data-tone', 'warning');
+    head.append(bBadge);
+   }
+   if (s.rr_warning) {
+    const rBadge = node('span', s.rr_warning, 'badge');
+    rBadge.setAttribute('data-tone', 'warning');
+    head.append(rBadge);
+   }
+   if (s.quote_feasibility?.cost_warning) {
+    const cBadge = node('span', 'COST WARNING', 'badge');
+    cBadge.setAttribute('data-tone', 'warning');
+    head.append(cBadge);
+   }
+   card.append(head);
+   const rrParts = [['planned_rr', s.planned_rr], ['close_rr', s.current_close_rr], ['early_rr', s.early_rr], ['bb_rr', s.breakout_bar_rr]]
+    .filter(([, v]) => v != null).map(([k, v]) => k + '=' + displayNumber(v));
+   if (rrParts.length) card.append(node('div', 'R:R · ' + rrParts.join(' · '), 'setup-meta numbers'));
+   if (s.blocking_levels?.length) {
+    const blockers = s.blocking_levels.map(b => b.label + ' @ ' + displayNumber(b.price) + (b.headroom_r != null ? ' (' + displayNumber(b.headroom_r) + 'R)' : '')).join(' · ');
+    card.append(node('div', ui('阻挡价位: ') + blockers, 'setup-meta' + (s.path_blocked ? ' warning' : '')));
+   }
+   if (s.quote_feasibility) {
+    const qf = s.quote_feasibility;
+    const ratio = qf.spread_to_target_ratio != null ? ui(' · 占目标 ') + displayNumber(qf.spread_to_target_ratio * 100, 1) + '%' : '';
+    card.append(node('div', ui('报价点差: ') + displayNumber(qf.spread_bps, 1) + ' bps' + ratio, 'setup-meta' + (qf.cost_warning ? ' warning' : '')));
+   }
+   if (s.empirical_baseline) {
+    const eb = s.empirical_baseline;
+    let rate = '';
+    if (eb.trigger_path_resolved_n != null) {
+     rate = ui(' · 触发后可判定 ') + eb.trigger_path_resolved_n + ui(' 例');
+     if (eb.triggered_target_before_stop_rate != null) {
+      rate += ui(' · 先达目标 ') + displayNumber(eb.triggered_target_before_stop_rate * 100, 1) + '%';
+     }
+     if (eb.trigger_path_low_sample_warning) rate += ui(' · 触发后样本偏少');
+    } else if (eb.target_before_stop_rate != null) {
+     rate = ui(' · 旧版价格路径先达目标 ') + displayNumber(eb.target_before_stop_rate * 100, 1) + '%';
+    }
+    card.append(node('div', ui('样本基线 (probability=None): n=') + (eb.n ?? 0) + rate + (eb.low_sample_warning ? ' · LOW SAMPLE' : ''), 'setup-meta'));
+   }
+   list.append(card);
+  }
+  fragments.push(list);
+ }
+ const twoCol = node('div', undefined, 'copilot-grid');
+ twoCol.append(
+  briefListCard(ui('支持依据 · Pro'), brief.pro_reasons, ui('暂无明确支持依据')),
+  briefListCard(ui('反对 / 风险依据 · Con'), brief.con_reasons, ui('暂无额外风险提示'))
+ );
+ fragments.push(twoCol);
+ fragments.push(briefListCard(ui('失效剧本 · Invalidation Playbook'), brief.invalidation_playbook, ui('保持观察，等待清晰结构')));
+ body.replaceChildren(...fragments);
+}
+function eventTitle(parent, event) {
+ const title = node('div', undefined, 'event-title');
+ title.append(node('strong', translated(event.family, families)));
+ const metadata = [event.status, event.direction].filter(Boolean);
+ if (metadata.length) title.append(node('small', metadata.map(value => translated(value, statuses)).join(' · ')));
+ title.setAttribute('title', [event.family, ...metadata].join(' / '));
+ parent.append(title);
+}
+function eventControl(control, key) {
+ control.setAttribute('data-event-control', key);
+}
+function eventEntry(event, grouped, openDetails) {
+ const entry = node('section', undefined, 'event-entry');
+ if (grouped) eventTitle(entry, event);
+ const interpretation = eventInterpretation(event);
+ entry.append(node('div', interpretation));
+ const evidence = {family:event.family, status:event.status, direction:event.direction};
+ for (const key of ['observed_at','visible_at','confirmed_at','trigger','stop','target','ex_ante_rr','early_entry_scenario','breakout_bar_stop','rr_warning','pro_evidence','con_evidence','anchors','evidence',
+  'rule_version','knowledge_version','data_quality','data_quality_flags']) {
+  if (event[key] != null) evidence[key] = event[key];
+ }
+ const detail = showDetails(entry, ui('证据、锚点与来源'), evidence);
+ if (event.explanation && interpretation !== event.explanation) {
+  detail.append(node('p', ui('原始记录解读')), node('p', event.explanation));
+ }
+ const expansionKey = JSON.stringify([event.id, 'evidence']);
+ detail.setAttribute('data-detail-key', expansionKey);
+ eventControl(detail.children[0], expansionKey);
+ detail.open = openDetails.has(expansionKey);
+ if (event.uncertainty) detail.append(node('p', ui(event.uncertainty)));
+ for (const [index, ref] of (event.knowledge_references || []).entries()) {
+  const reference = node('details');
+  const referenceKey = JSON.stringify([event.id, index]);
+  reference.setAttribute('data-detail-key', referenceKey);
+  reference.open = openDetails.has(referenceKey);
+  reference.append(node('summary', ref.title || ref.id), node('p', ref.summary),
+   node('p', ui('反例 / 边界：') + (ref.counterexample || ui('未提供'))));
+  eventControl(reference.children[0], referenceKey);
+  for (const [urlIndex, url] of (ref.source_urls || []).entries()) {
+   try {
+    const parsed = new URL(url);
+    if (!['https:', 'http:'].includes(parsed.protocol)) continue;
+    const link = node('a', parsed.hostname + ui(' · 来源'));
+    link.setAttribute('href', parsed.href);
+    link.setAttribute('target', '_blank');
+    link.setAttribute('rel', 'noopener noreferrer');
+    eventControl(link, JSON.stringify([event.id, index, urlIndex, parsed.href]));
+    reference.append(link, node('br'));
+   } catch {}
+  }
+  if (ref.sources?.length) {
+   const provenance = showDetails(reference, ui('来源阅读范围与限制'), ref.sources);
+   const provenanceKey = JSON.stringify([event.id, index, 'provenance']);
+   provenance.setAttribute('data-detail-key', provenanceKey);
+   eventControl(provenance.children[0], provenanceKey);
+   provenance.open = openDetails.has(provenanceKey);
+  }
+  detail.append(reference);
+ }
+ return entry;
+}
+function renderEventRows(rows, grouped) {
+ const body = $('events');
+ const focusedControl = document.activeElement?.getAttribute('data-event-control');
+ const opened = body.querySelectorAll?.('details[data-detail-key][open]') || [];
+ const openDetails = new Set(Array.from(opened, detail => detail.getAttribute('data-detail-key')));
+ body.replaceChildren();
+ $('events-table').hidden = !rows.length;
+ $('events-empty').hidden = !!rows.length;
+ $('events-empty').textContent = ui('当前窗口无符合条件的事件');
+ let active;
+ const focusedAt = instant(visibleAt(focusEvent));
+ for (const group of [...rows].reverse()) {
+  const first = group.events[0], when = visibleAt(first), time = nyTime(when);
+  const focused = focusedAt !== null && focusedAt === instant(when);
+  const row = node('tr', undefined, focused ? 'focus-row' : undefined);
+  const timeCell = node('td'), button = node('button', undefined, 'event-time');
+  button.append(node('span', time.date), node('small', time.clock + ':' + time.second + ' ET'));
+  button.setAttribute('title', when + ui(' · 定位历史'));
+  button.setAttribute('aria-label', ui('定位可知时刻 ') + time.date + ' ' + time.clock + ':' + time.second + ui('（纽约）'));
+  eventControl(button, JSON.stringify([first.id, 'time']));
+  const selected = focusEvent?.id === first.id;
+  button.setAttribute('aria-pressed', String(selected));
+  if (selected) active = button;
+  button.addEventListener('click', () => {
+   focusEvent = grouped ? {
+    ...first, observed_at:group.observed_at,
+    context:{contexts:group.contexts ?? [], note:ui(group.context_note ?? '组内保存语境，不使用最新状态')}
+   } : first;
+   if (replayMode() && nyTime(when).date === snapshot.replay.session) {
+    selectReplay(when, focusEvent);
+   } else {
+    if (replayMode()) replayCutoff = null;
+    resetDecision();
+    render()?.focus?.({preventScroll:true});
+   }
+  });
+  timeCell.append(button);
+  const summary = node('td');
+  if (grouped) {
+   summary.append(node('strong', group.events.length + ui(' 项观察')), node('div', ui('优先级 ') + group.priority, 'small'));
+  } else eventTitle(summary, first);
+  const entries = node('td');
+  for (const event of group.events) entries.append(eventEntry(event, grouped, openDetails));
+  row.append(timeCell, summary, entries);
+  body.append(row);
+ }
+ if (focusedControl) {
+  const replacement = Array.from(body.querySelectorAll('[data-event-control]'))
+   .find(control => control.getAttribute('data-event-control') === focusedControl);
+  replacement?.focus({preventScroll:true});
+ }
+ return active;
+}
+function render() {
+ if (!snapshot) return;
+ const stream = snapshot.streams[Number($('streams').value) || 0], state = stream?.state || {};
+ const events = stream?.events || [], display = stream?.display;
+ const available = [...events, ...(display?.groups || []).flatMap(group => group.events || [])];
+ const cutoff = instant(visibleAt(focusEvent));
+ const bars = (stream?.bars || []).filter(bar => through(bar.time, cutoff));
+ const visible = available.filter(event => through(visibleAt(event), cutoff));
+ renderHero(stream, bars);
+ $('notice').textContent = ui(snapshot.notice || '研究模式；尚未验证实时报价。');
+ $('display-stats').textContent = historicalFocus() ? ui('历史定位隐藏最新累计统计。') : display ? label({
+  [ui('说明')]:ui('仅展示层降频。计数为截至最新快照的累计值；retained_groups 和原始事件表为有限保留窗口。统计不是事件时刻的识别准确率。'),
+  stats:display.stats, config:display.config, presentation_version:display.presentation_version
+ }) : ui('快照没有服务端展示分组，暂显示原始事件。');
+ updateOptions('family-filter', visible.map(event => event.family), families);
+ updateOptions('status-filter', visible.map(event => event.status), statuses);
+ const quality = {data_quality:stream?.data_quality ?? snapshot.data_quality ?? null, acquisitions:snapshot.acquisitions || []};
+ const summary = {...quality, transport:(snapshot.transport || []).filter(item => streamKey(item) === streamKey(stream))};
+ for (const key of ['context','bars_in_segment','gap_count','config_hash','knowledge_version','mode','coverage']) {
+  summary[key] = state[key] ?? null;
+ }
+ // Aggregate context and indicators from the latest snapshot cannot describe an earlier event.
+ $('context').textContent = historicalFocus() ? label({
+  [ui('说明')]:ui('仅展示该事件当时保存的语境，不使用最新快照推断历史。'),
+  context:focusEvent.context ?? ui('事件未保存语境'), knowledge_version:focusEvent.knowledge_version ?? null
+ }) : label(stream ? summary : quality);
+ $('local-indicators').textContent = historicalFocus() ? ui('历史事件未保存当时指标快照；隐藏最新计算值，避免未来信息。')
+  : label(state.local_indicators ?? ui('等待数据'));
+ renderNativeContext(stream);
+ renderNative(stream);
+ renderDecisionBrief(stream);
+
+ const focusTime = $('focus-info');
+ focusTime.textContent = focusEvent ? ui('已定位可知时刻 ') + (replayMode() ? et(visibleAt(focusEvent)) : visibleAt(focusEvent)) + ui(' · 后续 K 线与事件已隐藏。')
+  : ui('点击事件时刻可定位历史。');
+ focusTime.toggleAttribute?.('data-focused', !!focusEvent);
+ $('clear-focus').disabled = !focusEvent;
+ const raw = $('event-mode').value === 'raw', grouped = !raw && Array.isArray(display?.groups);
+ const family = $('family-filter').value, status = $('status-filter').value;
+ const basic = new Set(['doji','trend_bar','gap_open','body_gap','micro_gap','micro_channel']);
+ const keep = event => (raw || !['ema_gap','ema_first_return'].includes(event.family)) &&
+  through(visibleAt(event), cutoff) && (!family || event.family === family) && (!status || event.status === status);
+ $('basic-control').hidden = !!display || raw;
+ const rows = grouped ? display.groups.map(group => ({...group, events:(group.events || []).filter(keep)}))
+  .filter(group => group.events.length) : events.filter(event => keep(event) &&
+   (raw || $('show-basic').checked || !basic.has(event.family) || family === event.family))
+  .map(event => ({observed_at:event.observed_at, events:[event]}));
+
+ const retained = focusEvent ? ui('当前显示截至所选可知时刻') : grouped
+  ? ui('快照保留 ') + display.groups.length + ui(' 组 · 原始事件 ') + events.length + ui(' 条')
+  : ui('快照保留 ') + events.length + ui(' 条原始事件');
+ $('event-window').textContent = retained + ui(' · 有限窗口 · 观察记录');
+ const count = $('event-count');
+ count.hidden = !focusEvent && rows.length === (grouped ? display.groups.length : events.length);
+ count.textContent = grouped ? ui('显示 ') + rows.length + ui(' 组') : ui('显示 ') + rows.length + ui(' 条');
+ $('decision-controls').hidden = !decisionEnabled();
+ const selection = $('decision-position');
+ if (selection.options?.[1]) selection.options[1].disabled = !stream?.positions?.includes('sample-long');
+ syncReplayControls();
+ renderChart(bars, stream, rows.flatMap(row => row.events));
+ return renderEventRows(rows, grouped);
+}
+function syncReplayControls() {
+ const controls = $('replay-controls');
+ controls.hidden = !replayMode();
+ if (!replayMode()) return;
+ const cutoff = visibleAt(focusEvent) || replayCutoff || snapshot.as_of;
+ $('replay-clock').textContent = ui('历史截点 · ') + et(cutoff);
+ const anchors = $('replay-anchors');
+ // Keep the same controls across refreshes so focus remains on the selected cutoff.
+ if (!anchors.children.length) {
+  for (const anchor of snapshot.replay.anchors || []) {
+   const button = node('button', ui(anchor.label));
+   button.setAttribute('data-replay-anchor', anchor.id);
+   button.setAttribute('data-as-of', anchor.as_of);
+   button.addEventListener('click', () => selectReplay(anchor.as_of));
+   anchors.append(button);
+  }
+  const latest = node('button', ui('收盘截点'));
+  latest.addEventListener('click', () => selectReplay(null));
+  anchors.append(latest);
+ }
+ for (const button of anchors.children) {
+  const when = button.getAttribute('data-as-of');
+  button.setAttribute('aria-pressed', String(when ? instant(when) === instant(cutoff) : !replayCutoff));
+ }
+}
+function selectReplay(cutoff, event = null) {
+ if (!replayMode()) return;
+ replayCutoff = cutoff;
+ focusEvent = event;
+ resetDecision();
+ snapshot = {dashboard_mode:'replay', replay:snapshot.replay, as_of:cutoff,
+  streams:snapshot.streams.map(({symbol, timeframe, source, positions}) => ({symbol, timeframe, source, positions}))};
+ render();
+ // At an explicit cutoff the decision can render while the heavier chart loads.
+ if (cutoff) requestDecision();
+ refresh(!!cutoff);
+}
+function recordRendered(started, epoch, response) {
+ const {packet, jev} = response;
+ if (!packet || typeof requestAnimationFrame !== 'function') return;
+ requestAnimationFrame(() => requestAnimationFrame(() => {
+  if (epoch !== decisionEpoch || decision !== response || document.hidden) return;
+  const body = $('copilot-body');
+  body.setAttribute('data-browser-render-ms', String(Math.round(performance.now() - started)));
+  if (replayMode()) return;
+  const headline = packet.news?.items?.[0];
+  if (headline?.mode === 'live') recordLiveTiming('receipt', headline.id, headline.received_at, renderedNewsVersions);
+  if (jev?.status === 'live') recordLiveTiming('model', packet.packet_id, jev.responded_at, renderedModelPackets);
+ }));
+}
+function recordLiveTiming(kind, id, stamp, seen) {
+ const received = Date.parse(stamp), rendered = Date.now();
+ if (!id || seen.has(id) || !(observationStartedAt <= received && received <= rendered)) return;
+ seen.add(id);
+ $('copilot-body').setAttribute('data-' + kind + '-to-render-ms', String(rendered - received));
+}
+async function requestDecision() {
+ const stream = activeStream(), replay = replayMode();
+ if (!stream || !decisionEnabled() || nativeStale || historicalFocus() || !$('token').value ||
+     (!replay && document.hidden)) return;
+ if (!replay && liveInFlight) {
+  liveWanted = true;
+  return;
+ }
+ if (!replay) liveInFlight = true;
+ const epoch = decisionEpoch, request = ++decisionRequest, started = performance.now();
+ const previous = decision;
+ const extra = decision?.version ? {known:decision.version} : {};
+ try {
+  const response = await fetch('/decision?' + decisionParams(stream, extra), requestOptions());
+  if (!response.ok) throw new Error(response.status === 401 ? ui('访问令牌无效。') : ui('决策读取失败 · HTTP ') + response.status);
+  const next = await response.json();
+  if (epoch !== decisionEpoch || request !== decisionRequest) return;
+  if (next.unchanged) {
+   const out = $('decision-live-status');
+   if (out && next.live_status) renderLiveStatus(out, next.live_status);
+   return;
+  }
+  if (decision?.packet?.packet_id !== next.packet?.packet_id) depth = null;
+  decision = next;
+  decisionError = '';
+  clearRenderTiming();
+  renderDecisionBrief(activeStream());
+  if (next.packet?.packet_id !== previous?.packet?.packet_id || next.jev?.status !== previous?.jev?.status) {
+   recordRendered(started, epoch, next);
+  }
+ } catch (error) {
+  if (epoch !== decisionEpoch || request !== decisionRequest) return;
+  decision = null;
+  depth = null;
+  decisionError = error.message;
+  clearRenderTiming();
+  renderDecisionBrief(activeStream());
+ } finally {
+  if (!replay) {
+   liveInFlight = false;
+   if (liveWanted) {
+    liveWanted = false;
+    requestDecision();
+   }
+  }
+ }
+}
+async function refresh(skipDecision = false) {
+ const request = ++requestNumber;
+ $('error').textContent = '';
+ try {
+  const suffix = replayCutoff ? '?as_of=' + encodeURIComponent(replayCutoff) : '';
+  const response = await fetch('/snapshot' + suffix, requestOptions());
+  if (!response.ok) throw new Error(response.status === 401 ? ui('访问令牌无效。') : ui('读取失败 · HTTP ') + response.status);
+  const next = await response.json();
+  if (request !== requestNumber) return;
+  if (!Array.isArray(next.streams)) throw new Error(ui('快照格式不正确'));
+  const select = $('streams'), oldKey = streamKey(activeStream()), oldMode = decisionEnabled();
+  const wasStale = nativeStale;
+  nativeStale = false;
+  snapshot = next;
+  select.replaceChildren();
+  snapshot.streams.forEach((stream, index) => {
+   const option = node('option', streamDescription(stream, snapshot.streams));
+   option.value = String(index);
+   option.setAttribute('title', stream.source || '');
+   select.append(option);
+  });
+  select.disabled = !snapshot.streams.length;
+  if (snapshot.streams.length) {
+   const selected = snapshot.streams.findIndex(stream => streamKey(stream) === oldKey);
+   select.value = String(Math.max(0, selected));
+  } else {
+   const option = node('option', ui('暂无行情流'));
+   option.value = '';
+   select.append(option);
+   select.value = '';
+  }
+  const changedStream = oldKey !== streamKey(activeStream());
+  const changed = changedStream || oldMode !== decisionEnabled() || wasStale;
+  if (changed) {
+   if (changedStream) focusEvent = null;
+   resetDecision();
+   if (!activeStream()?.positions?.includes('sample-long')) $('decision-position').value = 'flat';
+  }
+  const focused = render();
+  if (focusEvent && replayMode()) focused?.focus?.({preventScroll:true});
+  if (changed || (skipDecision !== true && !document.hidden)) requestDecision();
+ } catch (error) {
+  if (request !== requestNumber) return;
+  resetDecision();
+  nativeStale = true;
+  if (snapshot) {
+   const stream = activeStream();
+   const cutoff = instant(visibleAt(focusEvent));
+   renderHero(stream, (stream?.bars || []).filter(bar => through(bar.time, cutoff)));
+  } else {
+   renderHero(null, []);
+  }
+  renderNativeContext(null);
+  renderNative(null);
+  renderDecisionBrief(null);
+  $('error').textContent = error.message;
+ }
+}
+$('connect').addEventListener('click', () => globalThis.threadWorkbench ? globalThis.threadWorkbench.connect() : refresh());
+$('token').addEventListener('input', () => {
+ globalThis.threadWorkbench?.reset();
+ requestNumber++;
+ resetDecision();
+ if (!snapshot) return;
+ snapshot = {streams:[]};
+ focusEvent = null;
+ replayCutoff = null;
+ $('replay-anchors').replaceChildren();
+ $('streams').replaceChildren(node('option', ui('选择行情流')));
+ $('streams').disabled = true;
+ render();
+});
+$('streams').addEventListener('change', () => {
+ if (globalThis.threadWorkbench?.active()) return globalThis.threadWorkbench.selectSymbol($('streams').value);
+ focusEvent = null;
+ $('family-filter').value = '';
+ $('status-filter').value = '';
+ if (!activeStream()?.positions?.includes('sample-long')) $('decision-position').value = 'flat';
+ resetDecision();
+ render();
+ requestDecision();
+});
+$('decision-position').addEventListener('change', () => {
+ resetDecision();
+ renderDecisionBrief(activeStream());
+ requestDecision();
+});
+for (const id of ['event-mode','show-basic','family-filter','status-filter']) $(id).addEventListener('change', render);
+$('clear-focus').addEventListener('click', () => {
+ if (globalThis.threadWorkbench?.active()) return globalThis.threadWorkbench.clearFocus();
+ if (replayMode()) selectReplay(null);
+ else {
+  focusEvent = null;
+  render();
+  requestDecision();
+ }
+ $('chart-heading').focus?.({preventScroll:true});
+});
+setInterval(() => {
+ if (!$('auto').checked || !$('token').value) return;
+ if (globalThis.threadWorkbench?.active()) globalThis.threadWorkbench.poll();
+ else refresh();
+}, 5000);
+setInterval(() => {
+ if (!globalThis.threadWorkbench?.active() && !replayMode() && !liveInFlight && $('auto').checked && !document.hidden) requestDecision();
+}, 250);
+</script>
+</body>
+</html>

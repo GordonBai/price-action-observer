@@ -1,0 +1,67 @@
+# Local credentials and dashboard authentication
+.env
+.env.*
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+credentials.local.*
+
+# Python and browser development environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+node_modules/
+playwright-report/
+test-results/
+.DS_Store
+
+# Machine-local agent workspaces
+.worktrees/
+.superpowers/
+.codex/
+
+# Market captures, manually recorded positions, news and model journals
+local_data/
+packets/
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.parquet
+*.arrow
+*.jsonl
+*.csv
+!examples/pa/synthetic_double_bottom.jsonl
+!examples/pa/synthetic_thread_ledger.jsonl
+
+# Private studies, one-off replay harnesses, footage and exports
+/experiments/
+/artifacts/
+/captures/
+/demo/
+/docs/reports/
+/docs/plans/
+/docs/superpowers/
+/docs/OBSERVATION_AUDIT_RESULTS.md
+/HANDOFF.md
+/examples/pa/soxl_*
+/examples/pa/build_soxl_*
+/examples/pa/jev_thread_probe.py
+/tests/test_soxl_jev_replay.py
+*.log
+*.zip
+*.bundle
+*.ipynb
+.ipynb_checkpoints/
