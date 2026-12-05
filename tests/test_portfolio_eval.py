@@ -330,6 +330,39 @@ class PortfolioEvalTests(unittest.TestCase):
         self.assertEqual(auto_res['summary']['symbols'], ['SOXL'])
         self.assertEqual(len(auto_res['equity_curve']), 30)
 
+    def test_portfolio_short_disabled_time_exit_and_bsm_edge_cases(self):
+        bars = _daily_bars('QQQ', [
+            (100, 101, 99, 100),
+            (100, 101, 99, 100),
+            (100, 100, 97, 98),
+            (98, 99, 97, 98.5),
+            (98.5, 99, 98, 98.5),
+        ])
+        short_ev = [{'id': 's1', 'family': 'double_top', 'status': 'confirmed', 'direction': 'short',
+                     'observed_at': bars[1].time, 'trigger': 99.0, 'stop': 102.0, 'target': 90.0}]
+        no_short = evaluate_portfolio({'QQQ': bars}, events_by_symbol={'QQQ': short_ev}, allow_short=False)
+        self.assertEqual(no_short['trades'], [])
+        self.assertTrue(any(r['reason'] == 'short_disabled' for r in no_short['rejected_orders']))
+
+        time_exit_res = evaluate_portfolio(
+            {'QQQ': bars}, events_by_symbol={'QQQ': short_ev},
+            allow_short=True, max_holding_bars=2, cost_bps=0.0,
+        )
+        self.assertEqual(time_exit_res['trades'][0]['exit_reason'], 'time_exit')
+        self.assertEqual(time_exit_res['trades'][0]['holding_bars'], 2)
+
+        # BSM at expiry (T=0) and block_bootstrap_ci when len(returns) < block_size
+        exp_call = bsm_greeks(105.0, 100.0, 0.0, 0.04, 0.30, 'call')
+        self.assertAlmostEqual(exp_call['price'], 5.0)
+        self.assertAlmostEqual(exp_call['extrinsic_value'], 0.0)
+        self.assertEqual(exp_call['delta'], 1.0)
+        with self.assertRaises(ValueError):
+            implied_volatility(101.0, 100.0, 100.0, 1.0, 0.04, 'call')  # above spot upper bound
+
+        small_ci = block_bootstrap_ci([0.01, -0.005, 0.02], block_size=10, iterations=200, seed=7)
+        self.assertEqual(small_ci['effective_block_size'], 3)
+        self.assertEqual(walk_forward_slices([1.0]), [])
+
 
 if __name__ == '__main__':
     unittest.main()
