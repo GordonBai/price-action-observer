@@ -161,6 +161,21 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 var(--mono)
 .diagnostics[open] > summary { margin-bottom: 8px }
 .diagnostics table { margin-top: 10px; font-size: 12px }
 .diagnostics td, .diagnostics th { width: auto !important; padding: 8px }
+.copilot-panel { padding: 13px 16px; display: grid; gap: 12px }
+.copilot-head { align-items: baseline }
+.badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--plot); color: var(--muted); font: 600 11px/1.3 var(--mono) }
+.badge[data-tone="ok"] { border-color: #365951; background: #172e2c; color: var(--teal) }
+.badge[data-tone="warning"] { border-color: #6b532e; background: #2c2316; color: var(--warning) }
+.badge:empty { display: none }
+.copilot-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) }
+.copilot-card { padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--plot); min-width: 0 }
+.copilot-card h3 { margin-bottom: 6px; font-size: 13px }
+.copilot-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12px; color: var(--muted) }
+.copilot-list li { overflow-wrap: anywhere }
+.setup-list { display: grid; gap: 8px }
+.setup-card { padding: 10px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--plot); display: grid; gap: 4px; min-width: 0 }
+.setup-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center }
+.setup-meta { font: 12px/1.5 var(--mono); color: var(--muted); overflow-wrap: anywhere }
 @media (max-width: 840px) {
   .mast-inner, main { padding-inline: 20px }
   .mast-inner { align-items: flex-start; flex-direction: column; gap: 8px; padding-block: 12px }
@@ -184,7 +199,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 var(--mono)
   .chart-frame { height: 262px }
   .hero { padding-bottom: 8px }
   .legend { gap: 9px }
-  .chart-head, .chart-footer, .chart-inspection, .event-head, .diagnostics { padding-inline: 10px }
+  .chart-head, .chart-footer, .chart-inspection, .event-head, .diagnostics, .copilot-panel { padding-inline: 10px }
+  .copilot-grid { grid-template-columns: minmax(0, 1fr) }
   .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
   .filters .control:not(#basic-control) { display: grid; gap: 3px; min-width: 0 }
   .filters select { width: 100%; min-width: 0; padding-inline: 6px; text-overflow: ellipsis }
@@ -261,6 +277,14 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 var(--mono)
     </div>
   </figure>
 
+  <section class="surface copilot-panel" id="copilot-section" aria-labelledby="copilot-heading">
+    <div class="section-head copilot-head">
+      <div class="native-heading"><h2 id="copilot-heading">决策副驾简报 · Decision Brief</h2><span id="copilot-stance" class="badge small">观察模式</span><span id="copilot-env" class="badge small"></span></div>
+      <span class="small">仅辅助研判 · 无自动下单 · probability=None</span>
+    </div>
+    <div id="copilot-body"><p class="empty-note">读取快照后显示市场周期、高周期一致性、R:R 与正反证据。</p></div>
+  </section>
+
   <section class="surface" aria-labelledby="events-heading">
     <div class="event-head">
       <div class="section-head"><h2 id="events-heading">事件与解读</h2><span id="event-window" class="small">快照有限窗口 · 研究观察</span></div>
@@ -308,15 +332,17 @@ const statuses = {
 };
 const families = {
  barbwire:'重叠震荡', body_gap:'实体缺口', breakout_follow_through:'突破跟随',
- breakout_observation:'突破观察', breakout_test:'突破回测', data_gap:'数据缺口',
+ breakout_observation:'突破观察', breakout_test:'突破回测', climax:'高潮脉冲', data_gap:'数据缺口',
  doji:'十字线', double_bottom:'双底', double_top:'双顶', ema_first_return:'首次回测 EMA',
  ema_gap:'EMA 缺口', failed_breakout:'突破失败', failed_failure:'失败后的恢复',
- gap_development:'缺口发展', gap_open:'开盘缺口', high_attempt:'向上尝试', ii:'双内包',
- inside_bar:'内包线', low_attempt:'向下尝试', measured_move:'等幅投射',
- micro_channel:'微通道', micro_gap:'微缺口', outside_bar:'外包线',
- range_breakout:'区间突破', reversal_bar:'反转 K 线', session_reset:'交易时段切换',
- surprise_bar:'意外长 K 线', three_push_wedge:'三推楔形', tight_channel:'紧通道',
- tight_trading_range:'窄幅区间', trend_bar:'趋势 K 线'
+ final_flag_development:'末旗发展', gap_development:'缺口发展', gap_open:'开盘缺口', high_attempt:'向上尝试',
+ higher_timeframe_bar:'高周期聚合 K 线', ii:'双内包', inside_bar:'内包线', ioi:'内包外包内包',
+ low_attempt:'向下尝试', measured_move:'等幅投射', micro_channel:'微通道', micro_gap:'微缺口',
+ mtr_development:'大趋势反转发展', opening_breakout_mode:'开盘双向突破模式', opening_reversal:'开盘反转',
+ outside_bar:'外包线', range_breakout:'区间突破', reversal_bar:'反转 K 线', session_reset:'交易时段切换',
+ spike_and_channel:'脉冲与通道', surprise_bar:'意外长 K 线', three_push_wedge:'三推楔形',
+ tight_channel:'紧通道', tight_trading_range:'窄幅区间', trend_bar:'趋势 K 线',
+ trend_line:'趋势线', trend_line_retest:'趋势线回测', wedge:'楔形'
 };
 let snapshot = null, focusEvent = null, requestNumber = 0, nativeStale = false;
 let chartData;
@@ -676,8 +702,154 @@ function renderHero(stream, bars) {
   if (stream.bar_count != null) metadata.push('累计 ' + stream.bar_count + ' 根');
   if (bar) metadata.push('收盘 ' + bar.time);
   if (stream.age_seconds != null) metadata.push('快照时距收盘 ' + stream.age_seconds + ' 秒');
+  if (stream.quote_telemetry) {
+   const qt = stream.quote_telemetry;
+   metadata.push('报价 ' + displayNumber(qt.bid) + ' / ' + displayNumber(qt.ask) + ' · 点差 ' + displayNumber(qt.spread_bps, 1) + ' bps');
+  }
+  if (stream.transport_rtt_ms != null) metadata.push('传输 ' + displayNumber(stream.transport_rtt_ms, 1) + ' ms');
  }
  $('meta').textContent = metadata.filter(Boolean).join(' · ');
+}
+function briefMetric(title, caption, value, note, warning = false) {
+ const card = node('div', undefined, 'metric'), term = node('dt');
+ term.append(node('span', title), node('span', caption));
+ card.append(term, node('dd', value, 'metric-value'));
+ if (note) card.append(node('dd', note, 'metric-note' + (warning ? ' warning' : '')));
+ return card;
+}
+function briefListCard(title, items, emptyText) {
+ const card = node('section', undefined, 'copilot-card');
+ card.append(node('h3', title));
+ if (!items || !items.length) {
+  card.append(node('p', emptyText, 'empty-note small'));
+  return card;
+ }
+ const list = node('ul', undefined, 'copilot-list');
+ for (const item of items) list.append(node('li', item));
+ card.append(list);
+ return card;
+}
+function renderDecisionBrief(stream) {
+ const stanceEl = $('copilot-stance'), envEl = $('copilot-env'), body = $('copilot-body');
+ if (nativeStale || focusEvent) {
+  stanceEl.textContent = nativeStale ? '已断开' : '历史定位';
+  stanceEl.setAttribute('data-tone', 'warning');
+  envEl.textContent = '';
+  envEl.setAttribute('data-tone', 'normal');
+  body.replaceChildren(node('p', nativeStale
+   ? '已断开 · 决策简报已暂停显示。'
+   : '历史定位隐藏最新决策简报：最新报价、高周期与 R:R 不能回填至历史时刻。',
+   'empty-note' + (nativeStale ? ' warning' : '')));
+  return;
+ }
+ const brief = stream?.summary?.decision_brief;
+ if (!brief) {
+  stanceEl.textContent = '观察模式';
+  stanceEl.setAttribute('data-tone', 'normal');
+  envEl.textContent = '';
+  envEl.setAttribute('data-tone', 'normal');
+  body.replaceChildren(node('p', '当前行情流暂无决策简报。', 'empty-note'));
+  return;
+ }
+ stanceEl.textContent = brief.stance || 'OBSERVATION_ONLY';
+ stanceEl.setAttribute('data-tone', brief.stance === 'WAIT_NO_EDGE' ? 'warning' : brief.stance === 'CANDIDATE_WATCH' ? 'ok' : 'normal');
+ envEl.textContent = brief.order_environment || '';
+ envEl.setAttribute('data-tone', brief.order_environment === 'AVOID_CHOP' ? 'warning' : 'normal');
+
+ const fragments = [];
+ const mc = brief.market_cycle_read || {}, htf = brief.htf_context;
+ const grid = node('dl', undefined, 'metric-grid');
+ const locText = mc.range_location_pct != null ? Math.round(Number(mc.range_location_pct) * 100) + '%' : '—';
+ const mcNotes = [
+  mc.phase && mc.phase !== mc.context ? 'phase ' + mc.phase : '',
+  '区间位置 ' + locText,
+  mc.volatility_regime ? '波动 ' + mc.volatility_regime : '',
+  mc.rvol_20 != null ? 'RVOL20 ' + displayNumber(mc.rvol_20) : '',
+  mc.overnight_gap_atr != null ? '隔夜缺口 ' + displayNumber(mc.overnight_gap_atr) + ' ATR' : ''
+ ].filter(Boolean).join(' · ');
+ grid.append(briefMetric('市场周期', mc.efficiency_20 != null ? 'eff ' + displayNumber(mc.efficiency_20) : '局部结构', mc.context || 'warmup', mcNotes));
+
+ if (htf) {
+  const htfWarn = htf.alignment === 'COUNTER_HTF' || htf.htf_freshness === 'STALE' || htf.alignment === 'UNAVAILABLE';
+  const nearLevels = (htf.htf_levels_near_price || []).slice(0, 3)
+   .map(item => item.label + ' ' + displayNumber(item.price)).join(', ');
+  const htfNote = [htf.htf_timeframe ? htf.htf_timeframe + ' · ' + (htf.htf_context || '') : '',
+   htf.htf_ema20_relation ? 'HTF EMA20 ' + htf.htf_ema20_relation : '',
+   [htf.htf_freshness, htf.htf_readiness].filter(Boolean).join('/'),
+   nearLevels
+  ].filter(Boolean).join(' · ');
+  grid.append(briefMetric('高周期一致性', htf.htf_source || 'HTF', htf.alignment || 'UNAVAILABLE', htfNote, htfWarn));
+ } else {
+  grid.append(briefMetric('高周期一致性', 'HTF', '未连接', '当前无更粗周期流可供对照'));
+ }
+
+ const qt = stream?.quote_telemetry;
+ if (qt || stream?.transport_rtt_ms != null) {
+  const qVal = qt ? displayNumber(qt.spread_bps, 1) + ' bps' : displayNumber(stream.transport_rtt_ms, 1) + ' ms';
+  const qNote = [qt ? 'Bid ' + displayNumber(qt.bid) + ' / Ask ' + displayNumber(qt.ask) : '',
+   stream?.transport_rtt_ms != null ? 'RTT ' + displayNumber(stream.transport_rtt_ms, 1) + ' ms' : ''
+  ].filter(Boolean).join(' · ');
+  grid.append(briefMetric('报价点差与延迟', '微结构证据', qVal, qNote));
+ }
+ fragments.push(grid);
+
+ const setups = brief.setups_evaluated || [];
+ if (setups.length) {
+  const list = node('div', undefined, 'setup-list');
+  for (const s of setups) {
+   const card = node('div', undefined, 'setup-card');
+   const head = node('div', undefined, 'setup-head');
+   head.append(node('strong', translated(s.family, families) + ' · ' + translated(s.status, statuses) + ' · ' + translated(s.direction, statuses)));
+   if (s.htf_alignment && s.htf_alignment !== 'UNAVAILABLE') {
+    const hBadge = node('span', s.htf_alignment, 'badge');
+    hBadge.setAttribute('data-tone', s.htf_alignment === 'COUNTER_HTF' ? 'warning' : s.htf_alignment === 'ALIGNED' ? 'ok' : 'normal');
+    head.append(hBadge);
+   }
+   if (s.path_blocked) {
+    const bBadge = node('span', 'PATH BLOCKED', 'badge');
+    bBadge.setAttribute('data-tone', 'warning');
+    head.append(bBadge);
+   }
+   if (s.rr_warning) {
+    const rBadge = node('span', s.rr_warning, 'badge');
+    rBadge.setAttribute('data-tone', 'warning');
+    head.append(rBadge);
+   }
+   if (s.quote_feasibility?.cost_warning) {
+    const cBadge = node('span', 'COST WARNING', 'badge');
+    cBadge.setAttribute('data-tone', 'warning');
+    head.append(cBadge);
+   }
+   card.append(head);
+   const rrParts = [['planned_rr', s.planned_rr], ['close_rr', s.current_close_rr], ['early_rr', s.early_rr], ['bb_rr', s.breakout_bar_rr]]
+    .filter(([, v]) => v != null).map(([k, v]) => k + '=' + displayNumber(v));
+   if (rrParts.length) card.append(node('div', 'R:R · ' + rrParts.join(' · '), 'setup-meta numbers'));
+   if (s.blocking_levels?.length) {
+    const blockers = s.blocking_levels.map(b => b.label + ' @ ' + displayNumber(b.price) + (b.headroom_r != null ? ' (' + displayNumber(b.headroom_r) + 'R)' : '')).join(' · ');
+    card.append(node('div', '阻挡价位: ' + blockers, 'setup-meta' + (s.path_blocked ? ' warning' : '')));
+   }
+   if (s.quote_feasibility) {
+    const qf = s.quote_feasibility;
+    const ratio = qf.spread_to_target_ratio != null ? ' · 占目标 ' + displayNumber(qf.spread_to_target_ratio * 100, 1) + '%' : '';
+    card.append(node('div', '报价点差: ' + displayNumber(qf.spread_bps, 1) + ' bps' + ratio, 'setup-meta' + (qf.cost_warning ? ' warning' : '')));
+   }
+   if (s.empirical_baseline) {
+    const eb = s.empirical_baseline;
+    const rate = eb.target_before_stop_rate != null ? ' · target_first=' + displayNumber(eb.target_before_stop_rate * 100, 1) + '%' : '';
+    card.append(node('div', '样本基线 (probability=None): n=' + (eb.n ?? 0) + rate + (eb.low_sample_warning ? ' · LOW SAMPLE' : ''), 'setup-meta'));
+   }
+   list.append(card);
+  }
+  fragments.push(list);
+ }
+ const twoCol = node('div', undefined, 'copilot-grid');
+ twoCol.append(
+  briefListCard('支持依据 · Pro', brief.pro_reasons, '暂无明确支持依据'),
+  briefListCard('反对 / 风险依据 · Con', brief.con_reasons, '暂无额外风险提示')
+ );
+ fragments.push(twoCol);
+ fragments.push(briefListCard('失效剧本 · Invalidation Playbook', brief.invalidation_playbook, '保持观察，等待清晰结构'));
+ body.replaceChildren(...fragments);
 }
 function eventTitle(parent, event) {
  const title = node('div', undefined, 'event-title');
@@ -695,7 +867,7 @@ function eventEntry(event, grouped, openDetails) {
  if (grouped) eventTitle(entry, event);
  entry.append(node('div', event.explanation || event.evidence));
  const evidence = {family:event.family, status:event.status, direction:event.direction};
- for (const key of ['observed_at','confirmed_at','trigger','stop','target','anchors','evidence',
+ for (const key of ['observed_at','confirmed_at','trigger','stop','target','ex_ante_rr','early_entry_scenario','breakout_bar_stop','rr_warning','pro_evidence','con_evidence','anchors','evidence',
   'rule_version','knowledge_version','data_quality','data_quality_flags']) {
   if (event[key] != null) evidence[key] = event[key];
  }
@@ -814,6 +986,7 @@ function render() {
   : label(state.local_indicators ?? '等待数据');
  renderNativeContext(stream);
  renderNative(stream);
+ renderDecisionBrief(stream);
 
  const focusTime = $('focus-info');
  focusTime.textContent = focusEvent ? '已定位可知时刻 ' + focusEvent.observed_at + ' · 后续 K 线与事件已隐藏。'
@@ -883,6 +1056,7 @@ async function refresh() {
   }
   renderNativeContext(null);
   renderNative(null);
+  renderDecisionBrief(null);
   $('error').textContent = error.message;
  }
 }

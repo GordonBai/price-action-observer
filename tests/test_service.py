@@ -184,6 +184,74 @@ class JournalTests(unittest.TestCase):
         self.assertEqual(self.journal.streams[('SOXL', 'D', 'test')]['bars'].maxlen, 300)
         self.assertEqual(self.journal.streams[('SOXL', 'D', 'test')]['events'].maxlen, 500)
 
+    def test_htf_stream_lookup_prefers_compatible_daily_and_clamps_future(self):
+        from pa_lens.timeframes import calendar, daily_close
+        sessions = [str(d.date()) for d in calendar().sessions_in_range('2026-11-02', '2026-11-17')][-8:]
+        # Upward daily trend across first 7 sessions, plus one later session ahead of intraday
+        for idx, day_str in enumerate(sessions[:-1]):
+            px = 20.0 + idx * 2.0
+            self.journal.ingest(dict(symbol='SOXL', timeframe='D', time=daily_close(day_str).isoformat(),
+                                     open=px, high=px + 1.5, low=px - 0.5, close=px + 1.2, volume=1000,
+                                     source='robinhood:day:regular:split'))
+        # Alternate incompatible daily stream (downward) should lose to compatible robinhood:day
+        for idx, day_str in enumerate(sessions[:-1]):
+            px = 50.0 - idx * 2.0
+            self.journal.ingest(dict(symbol='SOXL', timeframe='D', time=daily_close(day_str).isoformat(),
+                                     open=px, high=px + 0.5, low=px - 1.5, close=px - 1.2, volume=1000,
+                                     source='manual'))
+        # Hourly stream also present, should lose to 'D'
+        self.journal.ingest(dict(symbol='SOXL', timeframe='60', time=f'{sessions[-2]}T15:30:00Z',
+                                 open=30.0, high=31.0, low=29.5, close=30.5, volume=500,
+                                 source='robinhood:hour:regular:split'))
+        # Intraday 5m bars on the final session
+        t0 = datetime.fromisoformat(f'{sessions[-1]}T14:35:00+00:00')
+        for m in range(6):
+            px = 34.0 + m * 0.5
+            self.journal.ingest(dict(symbol='SOXL', timeframe='5', time=(t0 + timedelta(minutes=m * 5)).isoformat(),
+                                     open=px, high=px + 0.4, low=px - 0.1, close=px + 0.35, volume=200,
+                                     source='robinhood:5minute:regular:split'))
+        # Also ingest a future daily bar on sessions[-1] (closes at 21:00Z, AFTER 15:00Z intraday)
+        self.journal.ingest(dict(symbol='SOXL', timeframe='D', time=daily_close(sessions[-1]).isoformat(),
+                                 open=35.0, high=99.0, low=5.0, close=10.0, volume=9999,
+                                 source='robinhood:day:regular:split'))
+        self.journal.record_quote_telemetry(
+            {'SOXL': {'bid': 36.8, 'ask': 36.85, 'mid': 36.825, 'spread': 0.05, 'spread_bps': 13.5777}},
+            rtt_ms=12.5, checked_at=f'{sessions[-1]}T15:00:00Z',
+        )
+        now = datetime.fromisoformat(f'{sessions[-1]}T15:05:00+00:00')
+        snap = self.journal.snapshot(now)
+        intraday = next(s for s in snap['streams'] if s['timeframe'] == '5')
+        htf = intraday['summary']['htf_alignment']
+        self.assertIsNotNone(htf)
+        self.assertEqual(htf['htf_timeframe'], 'D')
+        self.assertEqual(htf['htf_source'], 'robinhood:day:regular:split')
+        self.assertEqual(htf['htf_context'], 'trend_up')
+        self.assertEqual(htf['alignment'], 'ALIGNED')
+        self.assertIn(htf['htf_freshness'], ('RECENT', 'STALE'))
+        self.assertEqual(htf['htf_readiness'], 'READY_FOR_RESEARCH')
+        # Future daily close (high=99, low=5) MUST NOT leak into HTF levels
+        self.assertFalse(any(lvl['price'] == 99.0 or lvl['price'] == 5.0 for lvl in htf['htf_levels_near_price']))
+        self.assertEqual(intraday['quote_telemetry']['spread_bps'], 13.5777)
+        health = self.journal.health(now)
+        self.assertEqual(health['quotes_rtt_ms'], 12.5)
+        self.assertEqual(health['streams'][0]['quote_telemetry']['bid'], 36.8)
+
+    def test_htf_falls_back_to_coarsest_intraday_when_no_daily(self):
+        for i in range(6):
+            px = 100.0 + i * 1.5
+            self.journal.ingest(dict(symbol='NVDA', timeframe='60', time=f'2026-11-17T{15 + i:02d}:30:00Z',
+                                     open=px, high=px + 1.0, low=px - 0.2, close=px + 0.9, volume=500, source='manual'))
+        t0 = datetime(2026, 11, 17, 20, 35, tzinfo=timezone.utc)
+        for i in range(6):
+            px = 108.0 + i * 0.2
+            self.journal.ingest(dict(symbol='NVDA', timeframe='5', time=(t0 + timedelta(minutes=i * 5)).isoformat(),
+                                     open=px, high=px + 0.3, low=px - 0.1, close=px + 0.2, volume=100, source='other'))
+        snap = self.journal.snapshot(datetime(2026, 11, 17, 21, 5, tzinfo=timezone.utc))
+        s5 = next(s for s in snap['streams'] if s['timeframe'] == '5')
+        self.assertEqual(s5['summary']['htf_alignment']['htf_timeframe'], '60')
+        self.assertEqual(s5['summary']['htf_alignment']['htf_source'], 'manual')
+        self.assertEqual(s5['summary']['htf_alignment']['alignment'], 'ALIGNED')
+
 
 class HttpTests(unittest.TestCase):
     def setUp(self):
@@ -310,6 +378,37 @@ console.log(JSON.stringify({context:elements.context.textContent,events:allText(
         self.assertIn('range', data['context'])
         for value in ('trigger', '11', 'stop', '9', 'target', '13', 'anchors', 'neckline'):
             self.assertIn(value, data['events'])
+
+    @unittest.skipUnless(shutil.which('node'), 'Node required for isolated DOM behavior test')
+    def test_copilot_decision_brief_renders_safely_in_dom(self):
+        html = Path(__file__).resolve().parents[1] / 'pa_lens' / 'dashboard.html'
+        script = html.read_text().split('<script>')[1].split('</script>')[0]
+        harness = r"""
+const vm = require('vm');
+class Element {
+ constructor(tag='div'){this.tag=tag;this.children=[];this.textContent='';this.value='0';this.checked=false;}
+ append(...children){this.children.push(...children);}
+ replaceChildren(...children){this.children=children;}
+ setAttribute(){}
+ addEventListener(){}
+}
+const elements={};
+const document={getElementById(id){return elements[id]||(elements[id]=new Element());},createElement(tag){return new Element(tag)},createElementNS(ns,tag){return new Element(tag)}};
+const ctx={document,setInterval(){}};vm.createContext(ctx);
+vm.runInContext(SCRIPT,ctx);
+vm.runInContext(`snapshot={streams:[{symbol:'SOXL',timeframe:'5',source:'robinhood:5minute:regular:split',bar_count:25,bars:[{time:'2026-11-17T14:35:00Z',open:10,high:11,low:9.5,close:10.8,volume:100}],events:[],transport_rtt_ms:14.2,quote_telemetry:{bid:10.79,ask:10.81,mid:10.80,spread:0.02,spread_bps:18.5},state:{context:'range_or_transition'},summary:{decision_brief:{stance:'WAIT_NO_EDGE',order_environment:'LIMIT_BLSH_FAVORED',market_cycle_read:{context:'range_or_transition',phase:'tight_range',efficiency_20:0.25,range_location_pct:0.5,volatility_regime:'NORMAL',rvol_20:1.1},htf_context:{htf_timeframe:'D',htf_source:'robinhood:day:regular:split',htf_context:'trend_up',htf_ema20_relation:'above',alignment:'COUNTER_HTF',htf_freshness:'RECENT',htf_readiness:'READY_FOR_RESEARCH',htf_levels_near_price:[{label:'HTF SwHi',price:11.5}]},setups_evaluated:[{family:'double_bottom',status:'confirmed',direction:'long',planned_rr:0.8,current_close_rr:0.7,early_rr:1.4,breakout_bar_rr:1.2,rr_warning:'NEGATIVE_EX_ANTE_RR',path_blocked:true,blocking_levels:[{label:'PDH',price:11.0,headroom_r:0.4}],quote_feasibility:{spread_bps:18.5,spread_to_target_ratio:0.2,cost_warning:true},empirical_baseline:{n:8,target_before_stop_rate:0.5,low_sample_warning:true,probability:null}}],pro_reasons:['Early entry <img src=x> improves R:R'],con_reasons:['Path blocked by PDH'],invalidation_playbook:['IF price <= 9.5 THEN exit']}}}]};render();`,ctx);
+function allText(el){return el.textContent+el.children.map(allText).join('\n')}
+function hasTag(el,t){return el.tag===t||el.children.some(c=>hasTag(c,t))}
+console.log(JSON.stringify({stance:elements['copilot-stance'].textContent,env:elements['copilot-env'].textContent,body:allText(elements['copilot-body']),meta:elements.meta.textContent,hasImg:hasTag(elements['copilot-body'],'img')}));
+"""
+        result = subprocess.run(['node', '-e', harness.replace('SCRIPT', json.dumps(script))], capture_output=True, text=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual(data['stance'], 'WAIT_NO_EDGE')
+        self.assertEqual(data['env'], 'LIMIT_BLSH_FAVORED')
+        self.assertFalse(data['hasImg'])
+        for token in ('PATH BLOCKED', 'COST WARNING', 'NEGATIVE_EX_ANTE_RR', 'PDH', '<img src=x>', 'IF price <= 9.5 THEN exit', '18.5 bps'):
+            self.assertIn(token, data['body'])
+        self.assertIn('14.2', data['meta'])
 
 
 if __name__ == '__main__':

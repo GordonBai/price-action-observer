@@ -317,3 +317,153 @@ class StreamSummaryTests(unittest.TestCase):
             self.assertEqual(stream['summary']['regime']['bars_total'], 1)
             self.assertEqual(stream['summary']['regime']['context'], stream['state']['context'])
             self.assertEqual(stream['summary']['native_summary']['status'], stream['native_interpretation']['status'])
+
+    def test_copilot_rr_blocking_levels_quote_feasibility_and_decision_brief(self):
+        tape = bars(22)
+        tape[-5].update(high=108.0, low=94.0)
+        tape[-2].update(high=110.0, low=92.0)
+        tape[-1].update(open=102.0, high=103.99, low=102.0, close=103.5, volume=2000)
+        for b in tape[:-1]:
+            b['volume'] = 1000
+        # Confirmed double bottom with negative ex-ante R:R (risk=9, reward=5 => planned_rr=0.556)
+        # while breakout_bar_stop=101.99 gives breakout_bar_rr=2.488; R1=105 blocks path (dist=1, risk=9 => headroom_r=0.111 < 1)
+        setup = event(
+            'db', tape[-1], 'double_bottom', 'confirmed',
+            anchors={'neckline': 103.0}, trigger=104.0, stop=95.0, target=109.0,
+            early_entry_scenario={'trigger': 101.0, 'stop': 95.0, 'target_neckline': 103.0, 'target_mm': 109.0, 'rr_mm': 1.333},
+            pro_evidence=['Double bottom held higher low'], con_evidence=['Overhead resistance near R1'],
+        )
+        available = 'AVAILABLE_SOURCE_UNKNOWN'
+        native = {
+            'status': available,
+            'ema20': dict(status=available, value='99.25', relation='above', distance='4.25', atr_multiple='2.12'),
+            'atr14': dict(status=available, value='2.0'),
+            'pivot_points': dict(status=available, value='100', values={'pivot': '100', 'r1': '105', 's1': '95'}),
+        }
+        htf_bars = bars(6, 'D')
+        for idx, b in enumerate(htf_bars):
+            b.update(time=f'2026-10-{5 + idx:02d}T21:00:00Z', open=95 + idx, high=97 + idx, low=94 + idx, close=96.5 + idx)
+        htf_stream = {
+            'timeframe': 'D',
+            'source': 'robinhood:day:regular:split',
+            'freshness': 'RECENT',
+            'readiness': 'READY_FOR_RESEARCH',
+            'bars': htf_bars,
+            'state': {
+                'context': 'trend_up',
+                'market_cycle': {'phase': 'strong_trend_up', 'always_in_lean': 'bull'},
+                'local_indicators': {'ema20': {'value': 98.0, 'ready': True}},
+            },
+        }
+        state = {
+            'context': 'trend_up',
+            'total_bars': 22,
+            'local_indicators': {'atr_engine': {'value': 2.0}},
+            'market_cycle': {
+                'phase': 'broad_channel_up',
+                'always_in_lean': 'bull',
+                'range_location_pct': 0.64,
+                'volatility_regime': 'NORMAL',
+                'rvol_20': 2.0,
+                'overnight_gap_atr': 0.4,
+            },
+        }
+        # Spread = 1.0 over target distance 5.0 -> 20% > 15% => cost_warning=True
+        quote = {'XYZ': {'bid': 103.0, 'ask': 104.0, 'mid': 103.5, 'spread': 1.0, 'spread_bps': 96.62}}
+        edge_summary = {
+            'schema': 'pa-lens/conditional-edge-v1',
+            'groups': [{
+                'family': 'double_bottom', 'status': 'confirmed', 'direction': 'long',
+                'context': 'trend_up', 'volatility_regime': 'NORMAL',
+                'n': 14, 'mfe_atr_p50': 1.8, 'mae_atr_p50': 0.7,
+                'target_before_stop_rate': 0.57, 'low_sample_warning': False,
+            }],
+        }
+        summary = summarize_stream(
+            tape, [setup], state, native,
+            htf_stream=htf_stream, quote_telemetry=quote, edge_baseline=edge_summary,
+        )
+        htf = summary['htf_alignment']
+        self.assertEqual(htf['alignment'], 'ALIGNED')
+        self.assertEqual(htf['htf_ema20_relation'], 'above')
+        self.assertEqual(htf['htf_timeframe'], 'D')
+        self.assertTrue(htf['htf_levels_near_price'])
+
+        live, = summary['active_structures']['live_setups']
+        self.assertAlmostEqual(live['planned_rr'], 5.0 / 9.0, places=3)
+        self.assertAlmostEqual(live['current_close_rr'], 5.5 / 8.5, places=3)
+        self.assertEqual(live['early_rr'], 1.333)
+        self.assertAlmostEqual(live['breakout_bar_rr'], (109.0 - 104.0) / (104.0 - 101.99), places=2)
+        self.assertEqual(live['rr_warning'], 'NEGATIVE_EX_ANTE_RR')
+        self.assertTrue(live['path_blocked'])
+        self.assertEqual(live['blocking_levels'][0]['label'], 'R1')
+        self.assertAlmostEqual(live['headroom_r'], 1.0 / 9.0, places=3)
+        self.assertTrue(live['quote_feasibility']['cost_warning'])
+        self.assertAlmostEqual(live['quote_feasibility']['spread_to_target_ratio'], 0.2, places=3)
+        self.assertEqual(live['empirical_baseline']['n'], 14)
+        self.assertIsNone(live['empirical_baseline']['probability'])
+
+        brief = summary['decision_brief']
+        self.assertEqual(brief['stance'], 'WAIT_NO_EDGE')
+        self.assertEqual(brief['order_environment'], 'STOP_ORDER_FAVORED')
+        self.assertEqual(brief['market_cycle_read']['volatility_regime'], 'NORMAL')
+        self.assertEqual(brief['market_cycle_read']['rvol_20'], 2.0)
+        self.assertEqual(brief['market_cycle_read']['overnight_gap_atr'], 0.4)
+        self.assertIsNone(brief['probability'])
+        self.assertTrue(brief['pro_reasons'])
+        self.assertTrue(brief['con_reasons'])
+        self.assertTrue(any('IF ' in step and 'THEN ' in step for step in brief['invalidation_playbook']))
+
+        # Verify prefix invariance & no input mutation even with HTF + edge_baseline
+        snap2 = summarize_stream(
+            tape, [setup, event('future', dict(tape[-1], time='2026-12-01T21:00:00Z'), 'double_top')],
+            state, native, htf_stream=htf_stream, quote_telemetry=quote, edge_baseline=edge_summary,
+        )
+        self.assertEqual(summary, snap2)
+        json.dumps(summary, allow_nan=False)
+
+    def test_copilot_candidate_watch_short_unblocked_and_chop_avoidance(self):
+        tape = bars(22)
+        for idx, b in enumerate(tape):
+            b.update(open=120.0 - idx * 0.5, high=120.5 - idx * 0.5, low=119.5 - idx * 0.5, close=119.7 - idx * 0.5)
+        # Clear unblocked short setup with good R:R (risk=2, reward=6 => 3.0R), tight quote spread, aligned bear HTF
+        short_setup = event(
+            'dt', tape[-1], 'double_top', 'confirmed',
+            anchors={'neckline': 108.0}, trigger=107.0, stop=109.0, target=101.0,
+        )
+        short_setup['direction'] = 'short'
+        htf = {
+            'timeframe': '60', 'source': 'test', 'freshness': 'RECENT', 'readiness': 'READY_FOR_RESEARCH',
+            'bars': [dict(tape[0], high=130.0, low=115.0, close=118.0)],
+            'state': {'context': 'trend_down', 'local_indicators': {'ema20': {'value': 125.0, 'ready': True}}},
+        }
+        state = {'context': 'trend_down', 'total_bars': 22, 'local_indicators': {'atr_engine': {'value': 1.0}}}
+        tight_quote = {'XYZ': {'bid': 106.99, 'ask': 107.01, 'mid': 107.0, 'spread': 0.02, 'spread_bps': 1.87}}
+        summary = summarize_stream(tape, [short_setup], state, htf_stream=htf, quote_telemetry=tight_quote)
+        live, = summary['active_structures']['live_setups']
+        self.assertEqual(live['planned_rr'], 3.0)
+        self.assertFalse(live['path_blocked'])
+        self.assertFalse(live['quote_feasibility']['cost_warning'])
+        self.assertEqual(live['htf_alignment'], 'ALIGNED')
+        self.assertEqual(summary['decision_brief']['stance'], 'CANDIDATE_WATCH')
+        self.assertEqual(summary['decision_brief']['order_environment'], 'STOP_ORDER_FAVORED')
+
+        # Barbwire / tight range forces AVOID_CHOP + WAIT_NO_EDGE even with a setup
+        bw = event('bw', tape[-1], 'barbwire', 'candidate')
+        bw['direction'] = 'neutral'
+        chop_summary = summarize_stream(
+            tape, [short_setup, bw], {'context': 'range_or_transition', 'total_bars': 22},
+            htf_stream=htf, quote_telemetry=tight_quote,
+        )
+        self.assertEqual(chop_summary['decision_brief']['order_environment'], 'AVOID_CHOP')
+        self.assertEqual(chop_summary['decision_brief']['stance'], 'WAIT_NO_EDGE')
+
+        # Counter-HTF scenario when local is bull and HTF is bear
+        bull_setup = event('db', tape[-1], 'double_bottom', 'confirmed', trigger=110.0, stop=108.0, target=116.0)
+        counter = summarize_stream(tape, [bull_setup], {'context': 'trend_up', 'total_bars': 22}, htf_stream=htf)
+        self.assertEqual(counter['htf_alignment']['alignment'], 'COUNTER_HTF')
+        self.assertEqual(counter['decision_brief']['stance'], 'WAIT_NO_EDGE')
+
+        # Warmup -> OBSERVATION_ONLY
+        warmup = summarize_stream(tape[:2], [], {'context': 'warmup', 'bars_in_segment': 2})
+        self.assertEqual(warmup['decision_brief']['stance'], 'OBSERVATION_ONLY')
