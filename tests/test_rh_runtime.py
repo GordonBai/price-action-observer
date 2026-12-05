@@ -291,3 +291,76 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(len(windows),2)
                 self.assertEqual({tuple(w[0]) for w in windows},{('SOXL',),('QQQ',)})
             finally:j.close()
+
+    def test_acquire_measures_transport_rtt_and_quote_spread_telemetry(self):
+        from pa_lens.rh_runtime import acquire
+        from tests.test_robinhood import bar
+
+        def transport(tool, args):
+            if tool == 'get_equity_quotes':
+                return {
+                    'data': {
+                        'results': [
+                            {'quote': {'symbol': 'SOXL', 'bid_price': '10.00', 'ask_price': '10.02', 'last_trade_price': '10.01'}},
+                            {'quote': {'symbol': 'QQQ', 'last_trade_price': '500.00'}},
+                        ]
+                    }
+                }
+            rows = [bar('2026-11-18T14:58:00Z')]
+            return {'data': {'results': [
+                dict(symbol=s, interval=args['interval'], bounds=args['bounds'], bars=rows)
+                for s in args['symbols']
+            ]}}
+
+        p = RobinhoodProvider(transport, clock=lambda: NOW)
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / 'telemetry.db'
+            j = Journal(db)
+            try:
+                report = acquire(p, j, ['SOXL', 'QQQ'], '2026-11-18T14:57:00Z', '2026-11-18T15:00:00Z', include_quotes=True)
+                self.assertIsInstance(report['transport_rtt_ms'], float)
+                self.assertGreaterEqual(report['transport_rtt_ms'], 0.0)
+                self.assertIsInstance(report['quotes_rtt_ms'], float)
+                self.assertGreaterEqual(report['quotes_rtt_ms'], 0.0)
+                self.assertIsInstance(report['provider_quotes']['transport_rtt_ms'], float)
+                qt = report['quote_spread_telemetry']
+                self.assertIn('SOXL', qt)
+                self.assertNotIn('QQQ', qt)
+                self.assertEqual(qt['SOXL']['bid'], 10.0)
+                self.assertEqual(qt['SOXL']['ask'], 10.02)
+                self.assertEqual(qt['SOXL']['mid'], 10.01)
+                self.assertEqual(qt['SOXL']['spread'], 0.02)
+                self.assertAlmostEqual(qt['SOXL']['spread_bps'], (0.02 / 10.01) * 10000.0, places=3)
+                snap = j.snapshot(NOW)
+                soxl_stream = next(s for s in snap['streams'] if s['symbol'] == 'SOXL')
+                self.assertIsNotNone(soxl_stream['transport_rtt_ms'])
+                self.assertEqual(soxl_stream['quote_telemetry']['spread'], 0.02)
+                self.assertEqual(j.health(NOW)['quote_telemetry']['SOXL']['spread_bps'], qt['SOXL']['spread_bps'])
+                with self.assertRaisesRegex(ValueError, 'invalid acquisition evidence'):
+                    j.record_acquisition({'source': 'bad'})
+            finally:
+                j.close()
+            reopened = Journal(db)
+            try:
+                snap2 = reopened.snapshot(NOW)
+                soxl2 = next(s for s in snap2['streams'] if s['symbol'] == 'SOXL')
+                self.assertIsNotNone(soxl2['transport_rtt_ms'])
+                self.assertEqual(soxl2['quote_telemetry']['bid'], 10.0)
+            finally:
+                reopened.close()
+
+    def test_acquire_error_records_transport_rtt(self):
+        from pa_lens.rh_runtime import acquire
+        from pa_lens.robinhood import RobinhoodError
+        from tests.test_robinhood import Stub
+        p = RobinhoodProvider(Stub(fail='boom'), clock=lambda: NOW)
+        j = Journal(':memory:')
+        try:
+            with self.assertRaises(RobinhoodError):
+                acquire(p, j, ['SOXL'], '2026-11-18T14:57:00Z', '2026-11-18T15:00:00Z')
+            t_rows = j.health(NOW)['transport']
+            self.assertEqual(t_rows[0]['status'], 'error')
+            self.assertIsNotNone(t_rows[0]['transport_rtt_ms'])
+            self.assertGreaterEqual(t_rows[0]['transport_rtt_ms'], 0.0)
+        finally:
+            j.close()

@@ -122,6 +122,51 @@ def _level_text(levels, *, compact=False):
     )
 
 
+def _setup_brief_note(setup, *, compact=False):
+    parts = []
+    if compact:
+        if setup.get("planned_rr") is not None:
+            rr_str = f"R:R {setup['planned_rr']:.2f}"
+            if setup.get("current_close_rr") is not None:
+                rr_str += f" (c{setup['current_close_rr']:.2f})"
+            if setup.get("breakout_bar_rr") is not None:
+                rr_str += f" bb{setup['breakout_bar_rr']:.2f}"
+            parts.append(rr_str)
+        elif setup.get("early_rr") is not None:
+            parts.append(f"Early R:R {setup['early_rr']:.2f}")
+        if setup.get("path_blocked") and setup.get("blocking_levels"):
+            b0 = setup["blocking_levels"][0]
+            hr = setup.get("headroom_r")
+            hr_s = f" {hr:.2f}R" if hr is not None else ""
+            parts.append(f"PATH BLOCKED {b0['label']} {_display_number(b0['price'], fixed=False)}{hr_s}")
+        qf = setup.get("quote_feasibility")
+        if qf and qf.get("cost_warning"):
+            parts.append(f"COST WARNING ({qf['spread_bps']:.1f}bps)")
+    else:
+        rr_items = [
+            f"{lbl}={setup[key]:.2f}"
+            for lbl, key in (("planned", "planned_rr"), ("close", "current_close_rr"),
+                             ("early", "early_rr"), ("bb", "breakout_bar_rr"))
+            if setup.get(key) is not None
+        ]
+        if rr_items:
+            parts.append("R:R " + " ".join(rr_items))
+        if setup.get("rr_warning"):
+            parts.append(str(setup["rr_warning"]))
+        if setup.get("path_blocked") and setup.get("blocking_levels"):
+            b0 = setup["blocking_levels"][0]
+            hr = setup.get("headroom_r")
+            hr_s = f", {hr:.2f}R" if hr is not None else ""
+            parts.append(f"PATH BLOCKED ({b0['label']} {b0['price']:.8g}{hr_s})")
+        qf = setup.get("quote_feasibility")
+        if qf:
+            q_s = f"spread={qf['spread_bps']:.1f}bps"
+            if qf.get("cost_warning"):
+                q_s += " COST WARNING"
+            parts.append(q_s)
+    return " | ".join(parts)
+
+
 def _bar_freshness(close, now, limit, daily):
     age = (now - close).total_seconds()
     if age < -5:
@@ -237,7 +282,19 @@ class TerminalMonitor:
                            f"Low   {low:>{price_width}}  Vol  {volume:>{price_width}}"))
             if flags:
                 status += " | " + " / ".join(dict.fromkeys(flags))
+            rtt_ms = stream.get("transport_rtt_ms")
+            if rtt_ms is None:
+                rtt_ms = result.get("transport_rtt_ms")
+            if rtt_ms is not None:
+                status += f" | rtt={rtt_ms:.1f}ms"
             lines.append(status)
+            qt = stream.get("quote_telemetry")
+            if qt is None and isinstance(result.get("quote_spread_telemetry"), dict):
+                qt = result["quote_spread_telemetry"].get(symbol)
+            if qt:
+                lines.append(
+                    f"  Quote: Bid {qt['bid']} Ask {qt['ask']} Spread {qt['spread']} ({qt['spread_bps']:.1f}bps)"
+                )
             quality_row = len(panels["DATA QUALITY"])
             quality_panel = panels["DATA QUALITY"]
             quality_panel.append(_quality_age(symbol, freshness, stream["age_seconds"]))
@@ -251,6 +308,8 @@ class TerminalMonitor:
                 if stream["readiness"] in ("READY_FOR_RESEARCH", "WARMUP"):
                     readiness_row = len(quality_panel)
                 quality_panel.append(_QUALITY_LABELS.get(stream["readiness"], stream["readiness"]))
+            if rtt_ms is not None:
+                quality_panel.append(f"RTT {rtt_ms:.1f}ms")
             if counts:
                 lines.append(f"  QUARANTINE: {counts} known revision/late arrival record(s); "
                              "first-received OHLC retained, PA judgments not refreshed.")
@@ -258,6 +317,10 @@ class TerminalMonitor:
                 lines.append("  Latest bar is retained from the journal, not confirmed by this poll.")
             elif ingested == 0 and isinstance(repeats, int):
                 market.append("No newly accepted bar this poll")
+            if qt:
+                market.append(
+                    f"Bid {_display_number(qt['bid'])} Ask {_display_number(qt['ask'])} ({qt['spread_bps']:.1f}bps)"
+                )
             if omitted:
                 lines.append("  Interp marker: omitted by provider")
                 quality_panel.append("Interp marker: omitted by provider")
@@ -275,6 +338,32 @@ class TerminalMonitor:
             context_detail = " | ".join(filter(None, (efficiency_text, reference)))
             detail = f" | {context_detail}" if context_detail else ""
             lines.append(f"  PA context: {context}{detail} (first-received bars; research only)")
+            htf = summary.get("htf_alignment")
+            if htf:
+                lines.append(
+                    f"  HTF ({htf.get('htf_timeframe')} {htf.get('htf_source', '')}): "
+                    f"{htf.get('htf_context')} | EMA20 {htf.get('htf_ema20_relation')} | "
+                    f"{htf.get('alignment')} ({htf.get('htf_freshness')}/{htf.get('htf_readiness')})"
+                )
+            brief = summary.get("decision_brief")
+            if brief:
+                mc = brief.get("market_cycle_read", {})
+                brief_parts = [str(brief.get("stance")), str(brief.get("order_environment"))]
+                if mc.get("range_location_pct") is not None:
+                    brief_parts.append(f"loc={mc['range_location_pct']:.0%}")
+                if mc.get("volatility_regime"):
+                    brief_parts.append(f"vol={mc['volatility_regime']}")
+                if mc.get("rvol_20") is not None:
+                    brief_parts.append(f"rvol20={mc['rvol_20']:.2f}")
+                if mc.get("overnight_gap_atr") is not None:
+                    brief_parts.append(f"gap={mc['overnight_gap_atr']:+.2f}ATR")
+                lines.append("  Decision Brief: " + " | ".join(brief_parts))
+                for item in brief.get("pro_reasons", ())[:3]:
+                    lines.append(f"    Pro: {item}")
+                for item in brief.get("con_reasons", ())[:3]:
+                    lines.append(f"    Con: {item}")
+                for item in brief.get("invalidation_playbook", ())[:2]:
+                    lines.append(f"    Invalidation: {item}")
             pa = panels["PRICE ACTION"]
             pa.append(f"{symbol}  {context.replace('_', ' ').capitalize()}")
             display_eff = f"20B eff {_display_number(efficiency)}" if efficiency is not None else ""
@@ -409,6 +498,18 @@ class TerminalMonitor:
                 lines.append(f"  Not announced as current: {held} display-filtered event(s) "
                              f"({reason}); journal evidence retained.")
                 pa.append(f"Held {held} · {reason}")
+            if brief:
+                pa.append(f"Brief: {brief.get('stance')} | {brief.get('order_environment')}")
+                if htf:
+                    pa.append(f"HTF {htf.get('htf_timeframe')}: {htf.get('htf_context')} · {htf.get('alignment')}")
+                for setup in setups:
+                    note = _setup_brief_note(setup, compact=True)
+                    if note:
+                        pa.append(note)
+                if brief.get("pro_reasons"):
+                    pa.append(f"Pro: {brief['pro_reasons'][0]}")
+                if brief.get("con_reasons"):
+                    pa.append(f"Con: {brief['con_reasons'][0]}")
             pa.extend(context_tail)
             for event in reversed(current[:-1]):
                 coords = _level_text(_setup_levels(event), compact=True)
@@ -417,9 +518,11 @@ class TerminalMonitor:
                     pa.append(coords)
                 if event.get("explanation"):
                     pa.append(event["explanation"])
-            for description, setup_levels in setup_lines:
+            for setup, (description, setup_levels) in zip(setups, setup_lines):
                 coords = _level_text(setup_levels)
-                lines.append(f"  {description}" + (f" | {coords}" if coords else ""))
+                note = _setup_brief_note(setup, compact=False)
+                tail = " | ".join(filter(None, (coords, note)))
+                lines.append(f"  {description}" + (f" | {tail}" if tail else ""))
                 if coords:
                     pa.append(_level_text(setup_levels, compact=True))
             clock_slots.append((symbol, close, max_age, daily, market_row,
@@ -498,7 +601,7 @@ def _panel(title, contents, width, height, *, color):
         value = _take(raw, inside)[0]
         padding = " " * (inside - visible_width(value))
         emph = ("1;33" if any(tag in value for tag in ("STALE", "FUTURE", "UNKNOWN", "QUARANTINE",
-                                                       "REVIEW_REQUIRED", "ERROR"))
+                                                       "REVIEW_REQUIRED", "ERROR", "BLOCKED", "COST WARNING"))
                 else "1;32" if value.startswith("NEW PA")
                 else "1" if title == "MARKET" and value.startswith("Close ") else None)
         rows.append(paint("│", "2") + " " + (paint(value, emph) if emph else value)

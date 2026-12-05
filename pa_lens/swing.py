@@ -159,7 +159,8 @@ def _focused_summary(stream, focus_bars):
     if summary and summary['regime']['focus_window_bars'] == min(focus_bars, len(stream['bars'])):
         return summary
     return summarize_stream(stream['bars'], stream['events'], stream['state'],
-                            stream.get('native_interpretation'), focus_bars=focus_bars)
+                            stream.get('native_interpretation'), focus_bars=focus_bars,
+                            quote_telemetry=stream.get('quote_telemetry'))
 
 
 def _session_close(stamp):
@@ -180,6 +181,33 @@ def _format_setups(setups):
         levels = _level_text(setup['levels'])
         if levels:
             yield f'      {levels}'
+        rr_parts = [
+            f"{label}={setup[key]:.2f}"
+            for label, key in (('planned', 'planned_rr'), ('close', 'current_close_rr'),
+                               ('early', 'early_rr'), ('bb', 'breakout_bar_rr'))
+            if setup.get(key) is not None
+        ]
+        eval_notes = []
+        if rr_parts:
+            eval_notes.append('R:R ' + ' '.join(rr_parts))
+        if setup.get('rr_warning'):
+            eval_notes.append(str(setup['rr_warning']))
+        if setup.get('path_blocked') and setup.get('blocking_levels'):
+            b0 = setup['blocking_levels'][0]
+            hr = setup.get('headroom_r')
+            hr_text = f', {hr:.2f}R' if hr is not None else ''
+            eval_notes.append(f"PATH BLOCKED ({b0['label']} {b0['price']:.4g}{hr_text})")
+        qf = setup.get('quote_feasibility')
+        if qf:
+            q_note = f"spread {qf['spread_bps']:.1f}bps"
+            if qf.get('cost_warning'):
+                q_note += ' COST WARNING'
+            eval_notes.append(q_note)
+        eb = setup.get('empirical_baseline')
+        if eb:
+            eval_notes.append(f"baseline n={eb.get('n', 0)} probability=None")
+        if eval_notes:
+            yield '      ' + ' | '.join(eval_notes)
     if not setups:
         yield '    None'
 
@@ -204,6 +232,35 @@ def format_swing_report(streams: Sequence[dict], *, now: datetime, focus_bars: i
         if stream.get('omitted_emitted'):
             lines.append('  Interp marker: omitted by provider')
         lines.extend(_native_lines(stream.get('native_interpretation', {}), daily=True))
+        htf = summary.get('htf_alignment')
+        if htf:
+            lines.append(
+                f"  HTF ({htf.get('htf_timeframe')} {htf.get('htf_source', '')}): "
+                f"{htf.get('htf_context')} | EMA20 {htf.get('htf_ema20_relation')} | "
+                f"{htf.get('alignment')} ({htf.get('htf_freshness')}/{htf.get('htf_readiness')})"
+            )
+        brief = summary.get('decision_brief')
+        if brief:
+            mc = brief.get('market_cycle_read', {})
+            mc_parts = [f"stance={brief.get('stance')}", f"order_env={brief.get('order_environment')}"]
+            if mc.get('range_location_pct') is not None:
+                mc_parts.append(f"loc={mc['range_location_pct']:.0%}")
+            if mc.get('volatility_regime'):
+                mc_parts.append(f"vol={mc['volatility_regime']}")
+            if mc.get('rvol_20') is not None:
+                mc_parts.append(f"rvol20={mc['rvol_20']:.2f}")
+            if mc.get('overnight_gap_atr') is not None:
+                mc_parts.append(f"gap={mc['overnight_gap_atr']:+.2f}ATR")
+            lines.append('  Decision Brief: ' + ' | '.join(mc_parts))
+            if brief.get('pro_reasons'):
+                lines.append('  Pro:')
+                lines.extend(f'    + {item}' for item in brief['pro_reasons'][:4])
+            if brief.get('con_reasons'):
+                lines.append('  Con:')
+                lines.extend(f'    - {item}' for item in brief['con_reasons'][:4])
+            if brief.get('invalidation_playbook'):
+                lines.append('  Invalidation Playbook:')
+                lines.extend(f'    * {item}' for item in brief['invalidation_playbook'][:3])
         structures = summary['active_structures']
         lines.append('  Active swing structures')
         lines.extend(_format_setups(structures['live_setups']))

@@ -265,6 +265,24 @@ assert.equal(new Set(prices).size,prices.length,'large prices collapsed into dup
 assert(!elements['native-context-evidence'].textContent.includes('48.55'),'disconnect leaked provenance values');
  assert.equal(elements['native-indicators'].children.length,0,'stale native values must hide');
  assert(!JSON.stringify(elements).includes('not-a-real-secret'),'credential rendered in output');
+ ctx.copilotFixture={streams:[{symbol:'SOXL',timeframe:'5',source:'robinhood:5minute:regular:split',bars,events,transport_rtt_ms:9.5,quote_telemetry:{bid:12.99,ask:13.01,mid:13.0,spread:0.02,spread_bps:15.38},state:{context:'trend_up'},native_interpretation:{status:'UNAVAILABLE'},summary:{decision_brief:{stance:'CANDIDATE_WATCH',order_environment:'STOP_ORDER_FAVORED',market_cycle_read:{context:'trend_up',phase:'strong_trend_up',efficiency_20:0.78,range_location_pct:0.85,volatility_regime:'NORMAL',rvol_20:1.4,overnight_gap_atr:0.3},htf_context:{htf_timeframe:'D',htf_source:'robinhood:day:regular:split',htf_context:'trend_up',htf_ema20_relation:'above',alignment:'ALIGNED',htf_freshness:'RECENT',htf_readiness:'READY_FOR_RESEARCH',htf_levels_near_price:[{label:'HTF SwHi',price:14.2}]},setups_evaluated:[{family:'double_bottom',status:'confirmed',direction:'long',planned_rr:1.6,current_close_rr:1.5,early_rr:2.0,breakout_bar_rr:2.2,path_blocked:true,blocking_levels:[{label:'R1',price:13.4,headroom_r:0.4}],quote_feasibility:{spread_bps:15.38,spread_to_target_ratio:0.18,cost_warning:true},empirical_baseline:{n:12,target_before_stop_rate:0.58,low_sample_warning:false,probability:null}}],pro_reasons:['Aligned with HTF <script>bad</script>'],con_reasons:['Path blocked at R1'],invalidation_playbook:['IF close <= 11.5 THEN exit']}}}]};
+ elements.streams.value='0';
+ vm.runInContext('snapshot=copilotFixture;nativeStale=false;focusEvent=null;render()',ctx);
+ assert.equal(elements['copilot-stance'].textContent,'CANDIDATE_WATCH');
+ assert.equal(elements['copilot-env'].textContent,'STOP_ORDER_FAVORED');
+ const copilotText=text(elements['copilot-body']);
+ for(const tok of ['PATH BLOCKED','COST WARNING','HTF SwHi','14.20','15.4 bps','9.5 ms','Aligned with HTF <script>bad</script>','IF close <= 11.5 THEN exit','probability=None']){
+  assert(copilotText.includes(tok),'decision brief missing '+tok);
+ }
+ assert.equal(all(elements['copilot-body'],x=>x.tagName==='script').length,0,'script tag injected in decision brief');
+ all(elements.events,x=>x.tagName==='button')[0].listeners.click();
+ assert(text(elements['copilot-body']).includes('历史定位隐藏最新决策简报'),'historical focus leaked latest decision brief');
+ assert(!text(elements['copilot-body']).includes('PATH BLOCKED'),'historical focus leaked latest blocking status');
+ elements['clear-focus'].listeners.click();
+ assert(text(elements['copilot-body']).includes('PATH BLOCKED'),'clear focus did not restore decision brief');
+ ctx.fetch=async()=>({ok:false,status:401});await vm.runInContext('refresh()',ctx);
+ assert.equal(elements['copilot-stance'].textContent,'已断开','disconnect must mark decision brief stale');
+ assert(text(elements['copilot-body']).includes('已断开'),'disconnect must hide decision brief');
  console.log('ok');
 })().catch(e=>{console.error(e);process.exit(1)});
 """

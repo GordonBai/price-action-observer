@@ -2,10 +2,13 @@
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import datetime, timezone, timedelta
+import inspect
+import json
+import math
+from pathlib import Path
+import time
 from zoneinfo import ZoneInfo
 from .core import Bar
-from pathlib import Path
-import json
 from .robinhood import INTERVAL_MINUTES, RobinhoodError
 
 
@@ -29,6 +32,59 @@ def quality_status(quality):
     return 'ELIGIBLE_OBSERVATIONS'
 
 
+def _finite_positive(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number > 0 else None
+
+
+def compute_quote_spread_telemetry(raw_records):
+    """Extract per-symbol {bid, ask, mid, spread, spread_bps} from raw quote records."""
+    telemetry = {}
+    for row in raw_records or ():
+        if not isinstance(row, dict):
+            continue
+        quote = row.get('quote') if isinstance(row.get('quote'), dict) else row
+        symbol = quote.get('symbol')
+        if not isinstance(symbol, str) or not symbol:
+            continue
+        bid = _finite_positive(quote.get('bid_price') if 'bid_price' in quote else quote.get('bid'))
+        ask = _finite_positive(quote.get('ask_price') if 'ask_price' in quote else quote.get('ask'))
+        if bid is None or ask is None or ask < bid:
+            continue
+        mid = (bid + ask) / 2.0
+        spread = ask - bid
+        spread_bps = (spread / mid) * 10000.0 if mid > 0 else None
+        if spread_bps is None or not math.isfinite(spread_bps):
+            continue
+        telemetry[symbol] = {
+            'bid': round(bid, 8),
+            'ask': round(ask, 8),
+            'mid': round(mid, 8),
+            'spread': round(spread, 8),
+            'spread_bps': round(spread_bps, 4),
+        }
+    return telemetry
+
+
+def _record_transport(journal, source, symbol, status, checked_at, rows, *, timeframe, rtt_ms):
+    try:
+        sig = inspect.signature(journal.record_transport)
+        accepts_rtt = 'rtt_ms' in sig.parameters or any(
+            p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+        )
+    except (TypeError, ValueError):
+        accepts_rtt = False
+    if accepts_rtt:
+        journal.record_transport(source, symbol, status, checked_at, rows, timeframe=timeframe, rtt_ms=rtt_ms)
+    else:
+        journal.record_transport(source, symbol, status, checked_at, rows, timeframe=timeframe)
+
+
 def acquire(provider, journal, symbols, start, end, *, interval='minute', bounds='regular',
             adjustment_type='split', strict_interpolation=False, capture_dir=None, include_quotes=False):
     if capture_dir:
@@ -41,13 +97,17 @@ def acquire(provider, journal, symbols, start, end, *, interval='minute', bounds
     timeframe='15' if interval=='15minute' else str(INTERVAL_MINUTES.get(interval, 'D'))
     actual_interval='5minute' if interval=='15minute' else interval
     if interval=='15minute' and bounds!='regular':raise ValueError('derived 15minute requires regular bounds')
+    fetch_started=time.perf_counter()
     try:
         result=provider.fetch(symbols,start,end,interval=actual_interval,bounds=bounds,
                               adjustment_type=adjustment_type,strict_interpolation=strict_interpolation)
     except (RobinhoodError,ValueError):
+        fetch_rtt_ms=round((time.perf_counter()-fetch_started)*1000.0,2)
+        failed_at=datetime.now(timezone.utc)
         for symbol in symbols:
-            journal.record_transport(source,symbol,'error',datetime.now(timezone.utc),0,timeframe=timeframe)
+            _record_transport(journal,source,symbol,'error',failed_at,0,timeframe=timeframe,rtt_ms=fetch_rtt_ms)
         raise
+    fetch_rtt_ms=round((time.perf_counter()-fetch_started)*1000.0,2)
     if interval=='15minute':result=aggregate_fifteen(result)
     received=datetime.now(timezone.utc).isoformat()
     status=quality_status(result.quality)
@@ -63,23 +123,35 @@ def acquire(provider, journal, symbols, start, end, *, interval='minute', bounds
         else:counts['ingested']+=1
     for symbol in symbols:
         rows=sum(b.symbol==symbol for b in result.bars)
-        journal.record_transport(result.source,symbol,'success' if rows else 'empty',received,rows,timeframe=timeframe)
+        _record_transport(journal,result.source,symbol,'success' if rows else 'empty',received,rows,timeframe=timeframe,rtt_ms=fetch_rtt_ms)
     quotes=None
+    quotes_rtt_ms=None
+    quote_spread_telemetry={}
     if include_quotes:
         # Quotes are evidence only, never replacement OHLC or indicator inputs.
+        quotes_started=time.perf_counter()
         q=provider.quotes(symbols)
+        quotes_rtt_ms=round((time.perf_counter()-quotes_started)*1000.0,2)
+        quote_spread_telemetry=compute_quote_spread_telemetry(q.raw_records)
         quotes=dict(raw_records=q.raw_records,batches=q.batches,quality=q.quality,
-                    freshness='PROVIDER_TIMESTAMPS_NOT_INDEPENDENTLY_VERIFIED')
+                    freshness='PROVIDER_TIMESTAMPS_NOT_INDEPENDENTLY_VERIFIED',
+                    transport_rtt_ms=quotes_rtt_ms,
+                    quote_spread_telemetry=quote_spread_telemetry)
+        if hasattr(journal, 'record_quote_telemetry') and (quote_spread_telemetry or quotes_rtt_ms is not None):
+            journal.record_quote_telemetry(quote_spread_telemetry, rtt_ms=quotes_rtt_ms, checked_at=received)
     if capture_dir:
         path.mkdir(parents=True,exist_ok=True)
         capture={**evidence,'raw_records':result.raw_records,'bars':[asdict(b) for b in result.bars],
-                 'provider_quotes':quotes,'provider_indicators':'NOT_REQUESTED'}
+                 'transport_rtt_ms':fetch_rtt_ms,'provider_quotes':quotes,'provider_indicators':'NOT_REQUESTED'}
         (path/f'acquisition-{acquisition_id}-{datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")}.json').write_text(
             json.dumps(capture,ensure_ascii=False,indent=2),encoding='utf-8')
     omitted_by_symbol = Counter(row['symbol'] for row in result.bar_provenance
                                 if row['interpolation'] == 'omitted')
     return dict(acquisition_id=acquisition_id,source=result.source,status=status,quality=result.quality,
                 omitted_emitted_by_symbol=dict(omitted_by_symbol),
+                transport_rtt_ms=fetch_rtt_ms,
+                **({'quotes_rtt_ms': quotes_rtt_ms} if quotes_rtt_ms is not None else {}),
+                quote_spread_telemetry=quote_spread_telemetry,
                 **counts,provider_quotes=quotes,provider_indicators='NOT_REQUESTED',live_verified=False,
                 notice='Local EMA/RSI and PA observations are not provider indicators or verified predictive signals.')
 

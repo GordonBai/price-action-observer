@@ -590,3 +590,65 @@ class TerminalMonitorTests(unittest.TestCase):
         self.assertIn("id=latest", view["text"])
         self.assertLessEqual(len(frame.splitlines()), 24)
         self.assertTrue(all(visible_width(line) < 80 for line in frame.splitlines()))
+
+    def test_copilot_decision_brief_and_telemetry_surface_in_text_and_tui(self):
+        from pa_lens.terminal_monitor import clock_frame, format_tui, visible_width
+        monitor = TerminalMonitor(["SOXL"])
+        row = stream(T11, events=[event("setup1", T11)])
+        row["transport_rtt_ms"] = 18.4
+        row["quote_telemetry"] = {"bid": 10.99, "ask": 11.01, "mid": 11.0, "spread": 0.02, "spread_bps": 18.18}
+        row["summary"] = {
+            "regime": {"context": "range_or_transition", "efficiency_20": 0.35, "reference_atr": 1.5,
+                       "atr_origin": "local_engine_atr15"},
+            "active_structures": {"live_setups": [{
+                "family": "double_bottom", "status": "confirmed", "direction": "long",
+                "levels": {"trigger": 11.1, "stop": 9.9, "target": 12.1},
+                "planned_rr": 0.83, "current_close_rr": 0.92, "breakout_bar_rr": 1.4,
+                "rr_warning": "NEGATIVE_EX_ANTE_RR", "path_blocked": True,
+                "blocking_levels": [{"label": "PDH", "price": 11.5, "headroom_r": 0.33}],
+                "headroom_r": 0.33,
+                "quote_feasibility": {"spread_bps": 18.18, "cost_warning": False},
+            }]},
+            "key_levels": [{"label": "SwLo", "price": 9.9}, {"label": "PDH", "price": 11.5}],
+            "htf_alignment": {"htf_timeframe": "D", "htf_source": "robinhood:day:regular:split",
+                              "htf_context": "trend_up", "htf_ema20_relation": "above",
+                              "alignment": "ALIGNED", "htf_freshness": "RECENT",
+                              "htf_readiness": "READY_FOR_RESEARCH"},
+            "decision_brief": {
+                "stance": "WAIT_NO_EDGE",
+                "order_environment": "LIMIT_BLSH_FAVORED",
+                "market_cycle_read": {"range_location_pct": 0.52, "volatility_regime": "NORMAL",
+                                      "rvol_20": 1.35, "overnight_gap_atr": 0.25},
+                "pro_reasons": ["HTF D trend_up aligns with setup."],
+                "con_reasons": ["Path blocked by PDH @ 11.5 (0.33R < 1.0R)."],
+                "invalidation_playbook": ["IF price <= 9.9 THEN stand aside."],
+            },
+        }
+        receipts = [(("SOXL",), {"status": "ELIGIBLE_OBSERVATIONS"})]
+        view = monitor.view({"streams": [row]}, receipts, now=dt(T11), source=SRC)
+        text = view["text"]
+        for expected in (
+            "rtt=18.4ms", "Quote: Bid 10.99 Ask 11.01", "18.2bps",
+            "HTF (D robinhood:day:regular:split): trend_up | EMA20 above | ALIGNED",
+            "Decision Brief: WAIT_NO_EDGE | LIMIT_BLSH_FAVORED | loc=52% | vol=NORMAL | rvol20=1.35 | gap=+0.25ATR",
+            "Pro: HTF D trend_up aligns with setup.",
+            "Con: Path blocked by PDH @ 11.5 (0.33R < 1.0R).",
+            "Invalidation: IF price <= 9.9 THEN stand aside.",
+            "R:R planned=0.83 close=0.92 bb=1.40",
+            "NEGATIVE_EX_ANTE_RR", "PATH BLOCKED (PDH 11.5, 0.33R)",
+        ):
+            self.assertIn(expected, text)
+
+        pa_panel = "\n".join(view["panels"]["PRICE ACTION"])
+        for panel_token in ("Brief: WAIT_NO_EDGE | LIMIT_BLSH_FAVORED", "PATH BLOCKED PDH 11.5 0.33R", "Pro:", "Con:"):
+            self.assertIn(panel_token, pa_panel)
+
+        frame120 = format_tui(clock_frame(view, dt(T11), "WAITING", dt(T11)), width=120, height=33)
+        for token in ("LIMIT_BLSH_FAVORED", "PATH BLOCKED", "RTT 18.4ms", "18.2bps"):
+            self.assertIn(token, frame120)
+        self.assertLessEqual(len(frame120.splitlines()), 33)
+        self.assertTrue(all(visible_width(line) < 120 for line in frame120.splitlines()))
+
+        frame80 = format_tui(clock_frame(view, dt(T11), "WAITING", dt(T11)), width=80, height=24)
+        self.assertLessEqual(len(frame80.splitlines()), 24)
+        self.assertTrue(all(visible_width(line) < 80 for line in frame80.splitlines()))

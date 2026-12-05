@@ -85,3 +85,62 @@ class DailyTests(unittest.TestCase):
         self.assertFalse(is_daily_fresh(fri, datetime(2026, 11, 20, 20, 0, tzinfo=timezone.utc))) # Future close vs now
         self.assertTrue(consecutive_daily(daily_close("2026-11-25"), early_close))
         self.assertEqual(next_daily_close(datetime(2026, 11, 27, 17, 59, 0, tzinfo=timezone.utc), 10), 70)
+
+    def test_swing_report_surfaces_decision_brief_rr_and_blockers(self):
+        from datetime import datetime, timezone
+        from pa_lens.swing import format_swing_report
+
+        now = datetime(2026, 11, 18, 22, 0, tzinfo=timezone.utc)
+        stream = {
+            "symbol": "SPY",
+            "timeframe": "D",
+            "source": "robinhood:day:regular:split",
+            "last_bar_close": "2026-11-18T21:00:00Z",
+            "freshness": "RECENT",
+            "data_quality": {"status": "NO_QUARANTINED_OBSERVATIONS"},
+            "bars": [{"time": "2026-11-18T21:00:00Z", "open": 580, "high": 586, "low": 579, "close": 585, "volume": 1000}],
+            "events": [],
+            "state": {"context": "range_or_transition", "bars_in_segment": 25},
+            "native_interpretation": {"status": "NOT_REQUESTED"},
+            "summary": {
+                "regime": {"context": "range_or_transition", "efficiency_20": 0.32, "bars_total": 40, "focus_window_bars": 1},
+                "active_structures": {
+                    "live_setups": [{
+                        "family": "double_bottom",
+                        "status": "confirmed",
+                        "direction": "long",
+                        "observed_at": "2026-11-18T21:00:00Z",
+                        "levels": {"neckline": 584, "trigger": 586.01, "stop": 578.99, "target": 590.0},
+                        "planned_rr": 0.568,
+                        "current_close_rr": 0.832,
+                        "breakout_bar_rr": 1.3,
+                        "rr_warning": "NEGATIVE_EX_ANTE_RR",
+                        "path_blocked": True,
+                        "blocking_levels": [{"label": "PrevDayHi", "price": 588.0, "headroom_r": 0.284}],
+                        "headroom_r": 0.284,
+                        "quote_feasibility": {"spread_bps": 2.5, "cost_warning": False},
+                    }],
+                    "recent_resolved": [],
+                },
+                "key_levels": [{"label": "PrevDayHi", "price": 588.0}],
+                "decision_brief": {
+                    "stance": "WAIT_NO_EDGE",
+                    "order_environment": "LIMIT_BLSH_FAVORED",
+                    "market_cycle_read": {"range_location_pct": 0.72, "volatility_regime": "NORMAL", "rvol_20": 1.15, "overnight_gap_atr": 0.2},
+                    "pro_reasons": ["Breakout bar stop improves R:R to 1.30."],
+                    "con_reasons": ["Path blocked by PrevDayHi @ 588 (0.28R < 1.0R)."],
+                    "invalidation_playbook": ["IF price <= 578.99 THEN stand aside."],
+                },
+            },
+        }
+        report = format_swing_report([stream], now=now, focus_bars=25, warmup_days=250)
+        for token in (
+            "Decision Brief: stance=WAIT_NO_EDGE | order_env=LIMIT_BLSH_FAVORED",
+            "Pro:", "+ Breakout bar stop improves R:R to 1.30.",
+            "Con:", "- Path blocked by PrevDayHi @ 588 (0.28R < 1.0R).",
+            "Invalidation Playbook:", "* IF price <= 578.99 THEN stand aside.",
+            "R:R planned=0.57 close=0.83 bb=1.30",
+            "NEGATIVE_EX_ANTE_RR", "PATH BLOCKED (PrevDayHi 588, 0.28R)",
+            "spread 2.5bps", "probability=None",
+        ):
+            self.assertIn(token, report)
